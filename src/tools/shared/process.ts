@@ -48,6 +48,12 @@ export function appendBounded(current: string, chunk: Buffer | string, maxChars 
   return next.length > maxChars ? next.slice(-maxChars) : next;
 }
 
+export function captureSummary(stdoutChars: number, stderrChars: number, stdout: string, stderr: string) {
+  const omittedStdoutChars = Math.max(0, stdoutChars - stdout.length);
+  const omittedStderrChars = Math.max(0, stderrChars - stderr.length);
+  return { maxCharsPerStream: MAX_CAPTURE_CHARS, omittedStdoutChars, omittedStderrChars, truncated: omittedStdoutChars + omittedStderrChars > 0 };
+}
+
 export function tailText(text: string, maxChars: number) {
   return text.length > maxChars ? text.slice(-maxChars) : text;
 }
@@ -237,6 +243,7 @@ export async function runShellCommand(command: string, cwd?: string, timeoutMs =
   const shell = process.platform === "win32" ? (process.env.ComSpec || "cmd.exe") : (process.env.SHELL || "/bin/sh");
   return await new Promise<Record<string, unknown>>((resolve) => {
     const startedAt = Date.now();
+    let stdoutCapturedChars = 0, stderrCapturedChars = 0;
     const child = spawn(command, { cwd: resolvedCwd, shell: true, windowsHide: true, env: process.env });
     let stdout = "";
     let stderr = "";
@@ -245,11 +252,11 @@ export async function runShellCommand(command: string, cwd?: string, timeoutMs =
       timedOut = true;
       void terminateProcessTree(child);
     }, timeoutMs);
-    child.stdout?.on("data", (chunk: Buffer) => { stdout = appendBounded(stdout, chunk); });
-    child.stderr?.on("data", (chunk: Buffer) => { stderr = appendBounded(stderr, chunk); });
+    child.stdout?.on("data", (chunk: Buffer) => { const text = chunk.toString(); stdoutCapturedChars += text.length; stdout = appendBounded(stdout, text); });
+    child.stderr?.on("data", (chunk: Buffer) => { const text = chunk.toString(); stderrCapturedChars += text.length; stderr = appendBounded(stderr, text); });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      resolve({ command, cwd: resolvedCwd, shell, code, signal, timedOut, durationMs: Date.now() - startedAt, stdout, stderr });
+      resolve({ command, cwd: resolvedCwd, shell, code, signal, timedOut, durationMs: Date.now() - startedAt, stdout, stderr, capture: captureSummary(stdoutCapturedChars, stderrCapturedChars, stdout, stderr) });
     });
   });
 }

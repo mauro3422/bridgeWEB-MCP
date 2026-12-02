@@ -39,9 +39,9 @@ Invoke-Check "watchdog requires sustained unreadiness before restarting a live B
   $requiredFragments = @(
     '[int]$AliveReadinessGraceSeconds = 90',
     '$bridgeReadinessFailureStartedAt = $null',
-    '$bridgeReadinessSustained = $bridgeProcessAlive -and',
-    '$bridgeReadinessFailureAgeSeconds -ge $AliveReadinessGraceSeconds',
-    'if (-not $bridgeProcessAlive -or $bridgeReadinessSustained)',
+    '[int]$TunnelAliveReadinessGraceSeconds = 90',
+    'if (Test-BridgeReadinessRecoveryDue -ProcessAlive $bridgeProcessAlive -Failures $bridgeReadinessFailures -FailureAgeSeconds $bridgeReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $AliveReadinessGraceSeconds)',
+    'if (Test-BridgeReadinessRecoveryDue -ProcessAlive $tunnelProcessAlive -Failures $tunnelReadinessFailures -FailureAgeSeconds $tunnelReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $TunnelAliveReadinessGraceSeconds)',
     'auto-restart-http-$bridgeRecoveryReason',
     'readinessFailureAgeSeconds = $ReadinessFailureAgeSeconds',
     'aliveReadinessGraceSeconds = $AliveGraceSeconds'
@@ -51,7 +51,8 @@ Invoke-Check "watchdog requires sustained unreadiness before restarting a live B
   }
   $legacyImmediateThreshold = 'if (-not $bridgeProcessAlive -or $bridgeReadinessFailures -ge $ConsecutiveFailureThreshold)'
   if ($watchdogText.Contains($legacyImmediateThreshold)) { throw "watchdog still restarts a live Bridge immediately at the raw failure threshold" }
-  Write-Host "  OK live Bridge readiness stalls use sustained grace before restart"
+  & (Join-Path $PSScriptRoot "test-bridge-tunnel-readiness-policy.ps1")
+  Write-Host "  OK live Bridge and tunnel readiness stalls use sustained grace before restart"
 }
 
 Invoke-Check "tunnel admin default stays on HTTP profile port" {

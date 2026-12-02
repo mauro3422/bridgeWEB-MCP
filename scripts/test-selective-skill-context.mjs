@@ -42,7 +42,14 @@ const allModularChars = selective.contextAssembly.coreCharsLoaded
 assert.equal(selective.contextAssembly.totalCharsLoaded < allModularChars, true);
 assert.equal(selective.content.includes("# Context and lifecycle"), true);
 assert.equal(selective.content.includes("# Signals and recovery"), false);
-assert.deepEqual(selective.contextAssembly.selectedModules, ["context-and-lifecycle"]);
+// MSSR 0.2.160+ deliberately selects provider-first ownership for reusable code/MCP edits.
+assert.deepEqual(selective.contextAssembly.selectedModules, ["provider-first-tool-ownership", "context-and-lifecycle"]);
+const readOnlySelection = await assembleCodexSkillContext({
+  skill: skill("mssr-agent-routing"),
+  intent: structuredSkillIntentSchema.parse({ ...intent, actions: ["verify"], risk: "read-only" }),
+  stage: "implement", mode: "selective", references: "auto", remainingChars: 20_000,
+});
+assert.deepEqual(readOnlySelection.contextAssembly.selectedModules, ["context-and-lifecycle"]);
 
 const coreOnly = await assembleCodexSkillContext({
   skill: skill("mssr-agent-routing"),

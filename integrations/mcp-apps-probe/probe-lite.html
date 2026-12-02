@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MauroPrime Bridge · MCP Apps probe</title><style>
+body{font:14px system-ui,sans-serif;color:inherit;background:transparent;margin:0;padding:14px}h2{font-size:17px;margin:0 0 8px}p{margin:6px 0}
+</style></head><body><h2>MauroPrime Bridge · UI probe v2</h2>
+<p id="status" data-state="loading" role="status">Inicializando MCP Apps…</p><p id="result" data-state="waiting">Esperando resultado de herramienta…</p>
+<script>
+"use strict";
+const host=window.parent,status=document.getElementById("status"),output=document.getElementById("result");
+let phase="initializing";
+const send=(message)=>host.postMessage({jsonrpc:"2.0",...message},"*");
+const set=(element,state,label)=>{element.dataset.state=state;element.textContent=label;};
+const size=()=>{if(phase==="ready")send({method:"ui/notifications/size-changed",params:{width:document.documentElement.scrollWidth,height:document.body.scrollHeight}});};
+const initId=1;
+const timer=setTimeout(()=>{if(phase==="initializing"){phase="error";set(status,"error","El host no respondió a ui/initialize.");}},10000);
+window.addEventListener("message",event=>{
+  if(event.source!==host||event.data?.jsonrpc!=="2.0")return;
+  const m=event.data;
+  if(m.id===initId&&phase==="initializing"&&!m.method){
+    clearTimeout(timer);
+    if(m.error||!m.result||m.result.protocolVersion!=="2026-01-26"){
+      phase="error";set(status,"error","No se pudo negociar MCP Apps.");return;
+    }
+    phase="ready";set(status,"connected","MCP Apps conectado.");
+    send({method:"ui/notifications/initialized"});
+    size();return;
+  }
+  if(phase!=="ready")return;
+  if(m.method==="ui/notifications/tool-result"){
+    const value=m.params?.structuredContent;
+    const ok=value?.schema==="bridge-mcp-app-probe-v1"&&value.ready===true;
+    set(output,ok?"received":"unexpected",ok?"Resultado de la herramienta recibido.":"Resultado sin marcador esperado.");size();
+  }else if(m.method==="ping"&&m.id!==undefined){
+    send({id:m.id,result:{}});
+  }else if(m.method==="ui/resource-teardown"&&m.id!==undefined){
+    send({id:m.id,result:{}});phase="closed";
+  }
+});
+if(host!==window)send({id:initId,method:"ui/initialize",params:{protocolVersion:"2026-01-26",appInfo:{name:"MauroPrime Bridge Probe",version:"2.0.0"},appCapabilities:{}}});
+else{clearTimeout(timer);phase="error";set(status,"error","Esta página requiere un host MCP Apps.");}
+</script></body></html>

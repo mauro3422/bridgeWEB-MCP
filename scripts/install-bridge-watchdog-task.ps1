@@ -60,12 +60,16 @@ function Install-BridgeScheduledTask {
     -Execute "powershell.exe" `
     -Argument $arguments
 
-  $trigger = New-ScheduledTaskTrigger -AtLogOn
+  $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
+  $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
   $settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
     -RestartCount 999 `
     -RestartInterval (New-TimeSpan -Minutes 1) `
+    -ExecutionTimeLimit (New-TimeSpan -Seconds 0) `
+    -MultipleInstances IgnoreNew `
     -StartWhenAvailable
 
   if ($DryRun) {
@@ -78,6 +82,7 @@ function Install-BridgeScheduledTask {
     -TaskName $TaskName `
     -Action $action `
     -Trigger $trigger `
+    -Principal $principal `
     -Settings $settings `
     -Description "Keeps the local OpenAI Secure MCP Tunnel bridge alive for ChatGPT. Mode: $WatchdogMode." `
     -Force | Out-Null

@@ -87,7 +87,7 @@ import {
   rememberSkillContextContinuation,
   type BridgeSkillContextContinuationEntry,
 } from "../skill-context-continuation-state.js";
-import { jsonCharacterLength, skillContextCompletionGate, skillContextNextAction, withBestEffortOptionalResponseField, withResponseChars } from "../skill-context-response.js";
+import { bootstrapDiagnosticSections, projectBootstrapPresentation, jsonCharacterLength, skillContextCompletionGate, skillContextNextAction, withBestEffortOptionalResponseField, withResponseChars } from "../skill-context-response.js";
 
 const MAX_SKILL_FILE_CHARS = 160_000;
 const MAX_DISCOVERED_SKILLS = 600;
@@ -524,6 +524,9 @@ function compactSkillRoute<T extends Record<string, unknown>>(route: T): Record<
     responseMode: "compact",
     traceId: route.traceId,
     workflowKey: route.workflowKey,
+    taskKey: route.taskKey,
+    parentTraceId: route.parentTraceId,
+    supersedesTraceId: route.supersedesTraceId,
     stage: route.stage,
     caller: route.caller,
     agentProfile: route.agentProfile,
@@ -1406,7 +1409,8 @@ export const skillCatalogToolModule: BridgeToolModule = {
           retainedContextObligations: { type: "array", maxItems: 128, description: "Exact host attestations for procedural units still present in the caller's current uncompacted context. Each receipt must match the stable unit id and current content fingerprint. Omit after compaction, restart, handoff, or whenever retention is uncertain; Bridge never infers these from trace history.", items: { type: "object", properties: { id: { type: "string", minLength: 1, maxLength: 240 }, fingerprint: { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" } }, required: ["id", "fingerprint"], additionalProperties: false } },
           maxContextChars: { type: "number", default: 24000, minimum: 4000, maximum: 100000, description: "Global character budget for assembled Codex skill context. Required cores are never silently truncated; budget overflow is reported." },
           maxEnvelopeChars: { type: "number", default: 32000, minimum: 4000, maximum: 120000, description: "Hard target for the compact serialized bootstrap envelope, including routed metadata and delivered procedural context. Selected context that cannot fit is continued explicitly instead of silently omitted." },
-          responseMode: { type: "string", enum: routeResponseModes, default: "compact", description: "compact returns one bounded context page plus exact continuation metadata; debug preserves the full diagnostic route and assembly details." },
+          responseMode: { type: "string", enum: routeResponseModes, default: "compact", description: "compact returns actionable context and exact continuation metadata as unindented JSON; debug preserves full route diagnostics and readable indentation. responseChars measures the base payload before host notices/latency metadata." },
+          diagnosticSections: { type: "array", items: { type: "string", enum: bootstrapDiagnosticSections }, maxItems: bootstrapDiagnosticSections.length, description: "Opt into optional compact-response diagnostics: timing, guide-search, skill-accounting. Debug includes all. Continuation inherits the initial choice." },
           selectionMode: { type: "string", enum: ["auto", "host-gated"], default: "host-gated", description: "Portable MSSR skill-selection policy. Host-gated is the default across MSSR hosts: required roots load with dependencies, optional roots require an explicit accepted decision, explicit skipped decisions remain telemetry, and absent decisions stay pending. Auto is an explicit compatibility/debug mode." },
           skillDecisions: {
             type: "array",
@@ -1592,7 +1596,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
       const profile = agentProfile(args);
       const workflowKey = requireWorkflowKey(args.workflowKey);
       const taskIdentity = routeTaskIdentity(args);
-      const observedRoute = { ...route, agentProfile: profile, workflowKey: workflowKey ?? null };
+      const observedRoute = { ...route, agentProfile: profile, workflowKey: workflowKey ?? null, ...taskIdentity };
       recordMssrRoute({ traceId, action: "recommend", task, route: observedRoute as unknown as Record<string, unknown> });
       const matches = [...route.activeSkills, ...route.deferredSkills]
         .filter((skill, index, all) => all.findIndex((candidate) => candidate.name === skill.name) === index)
@@ -1672,7 +1676,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
       const profile = agentProfile(args);
       const workflowKey = requireWorkflowKey(args.workflowKey);
       const taskIdentity = routeTaskIdentity(args);
-      const observedRoute = { ...route, agentProfile: profile, workflowKey: workflowKey ?? null };
+      const observedRoute = { ...route, agentProfile: profile, workflowKey: workflowKey ?? null, ...taskIdentity };
       const systemAwareness = await timing.measure("system.awareness", () => buildMssrSystemAwareness({
         intent: route.intent,
         workflows: route.workflows,
@@ -1748,6 +1752,9 @@ export const skillCatalogToolModule: BridgeToolModule = {
         selectionMode: "host-gated",
         traceId,
         workflowKey,
+        ...(taskIdentity.taskKey ? { taskKey: taskIdentity.taskKey } : {}),
+        ...(taskIdentity.parentTraceId ? { parentTraceId: taskIdentity.parentTraceId } : {}),
+        ...(taskIdentity.supersedesTraceId ? { supersedesTraceId: taskIdentity.supersedesTraceId } : {}),
       };
       const response = {
         ...observedRoute,
@@ -1814,6 +1821,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
       const referenceMode = z.enum(["auto", "none"]).catch("auto").parse(args.includeReferences ?? "auto") as SkillReferenceMode;
       const maxContextChars = z.number().int().min(4_000).max(100_000).catch(24_000).parse(args.maxContextChars ?? 24_000);
       const maxEnvelopeChars = z.number().int().min(4_000).max(120_000).catch(32_000).parse(args.maxEnvelopeChars ?? 32_000);
+      const diagnosticSections = z.array(z.enum(bootstrapDiagnosticSections)).max(bootstrapDiagnosticSections.length).parse(args.diagnosticSections ?? []);
       const retainedContextObligations = z.array(z.object({
         id: z.string().trim().min(1).max(240),
         fingerprint: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
@@ -1896,7 +1904,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
           // Projects without package metadata or a current release note simply omit the current version document.
         }
       }
-      const observedRoute = { ...route, agentProfile: profile, workflowKey: workflowKey ?? null, projectRoot };
+      const observedRoute = { ...route, agentProfile: profile, workflowKey: workflowKey ?? null, ...taskIdentity, projectRoot };
       timing.measureSync("observability.route", () => recordMssrRoute({ traceId, action: "bootstrap", task, route: observedRoute as unknown as Record<string, unknown> }));
       if (projectRoot && projectContextAssembly?.decisions.length) {
         timing.measureSync("observability.project-context", () => recordMssrProjectContextSelection({
@@ -1997,6 +2005,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
       const routeSummary = {
         traceId,
         workflowKey: workflowKey ?? null,
+        ...taskIdentity,
         stage: route.stage,
         caller,
         projectRoot,
@@ -2008,7 +2017,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
       };
       const internalBridgeNotices = [...systemAwareness.notices, ...contextMessageNotices];
       const automaticNoticeEnvelopeReserveChars = 2_000;
-      const baseResponse = {
+      const rawBaseResponse = {
         ...routeSummary,
         responseMode,
         traceId,
@@ -2033,6 +2042,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
         ],
         activationInstruction: "Apply every delivered page to this phase. While mustContinue=true, call nextAction exactly and do not begin dependent work until status=complete. Re-plan at verify, persist, close, or a material phase change.",
       };
+      const baseResponse = responseMode === "compact" ? projectBootstrapPresentation(rawBaseResponse, diagnosticSections) : rawBaseResponse;
       const entries: BridgeSkillContextContinuationEntry[] = codexMatches.map(({ match, routeIndex, obligation }) => ({
         name: match.name,
         source: match.source,
@@ -2055,7 +2065,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
       const buildResponse = () => {
         const remaining = remainingContextSummary(page);
         const cursor = page.cursor ?? null;
-        const publicResponse = withResponseChars({
+        const payload = {
           ...baseResponse,
           loaded: [...robloxLoaded, ...compactLoadedContextItems(page)],
           status: page.status,
@@ -2069,9 +2079,9 @@ export const skillCatalogToolModule: BridgeToolModule = {
           ...(responseMode === "debug" ? {
             diagnostic: { route: observedRoute, contextPlane, projectChangeHistory, workflowGuide: workflowGuideResolution.workflowGuide, plan: page },
           } : {}),
-        });
+        };
         return {
-          ...publicResponse,
+          ...withResponseChars(responseMode === "compact" ? projectBootstrapPresentation(payload, diagnosticSections) : payload),
           __bridgeNotices: internalBridgeNotices,
         };
       };
@@ -2106,6 +2116,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
           requestedContextChars: maxContextChars,
           maxContextChars,
           maxEnvelopeChars,
+          diagnosticSections: responseMode === "debug" ? bootstrapDiagnosticSections : diagnosticSections,
           retainedContextObligations,
           postContextAction,
           cursorFingerprint: contextCursorFingerprint(page.cursor!),
@@ -2123,14 +2134,14 @@ export const skillCatalogToolModule: BridgeToolModule = {
       const remaining = remainingContextSummary(page);
       const bridgeTiming = timing.finish();
       const { __bridgeNotices, ...responsePayload } = response;
-      const timedPayload = responseMode === "compact"
+      const timedPayload = responseMode === "compact" && diagnosticSections.includes("timing")
         ? withBestEffortOptionalResponseField(
             responsePayload,
             "bridgeTiming",
             [bridgeTiming, compactBridgeTimingEnvelope(bridgeTiming)],
             maxEnvelopeChars,
           )
-        : withResponseChars({ ...responsePayload, bridgeTiming });
+        : withResponseChars(responseMode === "debug" ? { ...responsePayload, bridgeTiming } : responsePayload);
       const timedResponse = { ...timedPayload, __bridgeNotices };
       if (timedResponse.responseChars > maxEnvelopeChars && responseMode === "compact") {
         throw new Error(`Compact skill_bootstrap base response requires ${timedResponse.responseChars} characters, above maxEnvelopeChars=${maxEnvelopeChars}.`);
@@ -2156,7 +2167,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
       const buildResponse = () => {
         const remaining = remainingContextSummary(page);
         const nextCursor = page.cursor ?? null;
-        return withResponseChars({
+        return withResponseChars(projectBootstrapPresentation({
           responseMode: "compact",
           traceId,
           stage: state.stage,
@@ -2169,7 +2180,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
           ...(nextCursor
             ? { nextAction: skillContextNextAction(traceId, nextCursor) }
             : { lifecycleGate: skillContextCompletionGate(traceId, state.stage, state.postContextAction) }),
-        });
+        }, state.diagnosticSections));
       };
       let response = buildResponse();
       for (let attempt = 0; response.responseChars > state.maxEnvelopeChars && pageBudget > 256 && attempt < 12; attempt += 1) {

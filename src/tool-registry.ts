@@ -11,6 +11,7 @@ import { cacheToolModule } from "./tools/cache-tools.js";
 import { codeGraphToolModule } from "./tools/code-graph.js";
 import { codeIntelligenceToolModule } from "./tools/code-intelligence.js";
 import { coreToolModule } from "./tools/core-tools.js";
+import { mcpAppsToolModule } from "./mcp-app-resources.js";
 import { fileNavigationToolModule } from "./tools/file-navigation.js";
 import { fileWritingToolModule } from "./tools/file-writing.js";
 import { gitToolModule } from "./tools/git-tools.js";
@@ -121,7 +122,7 @@ const mssrSubstantialReadToolNames = new Set([
 
 const mssrVerifyToolNames = new Set(["python_validate", "pytest_testmon", "bridge_verify_status", "bridge_verify_all"]);
 const mssrPublishToolNames = new Set(["git_push_current_branch", "git_multi_repo_publish", "roblox_asset_upload"]);
-const mssrPersistToolNames = new Set(["git_commit_all", "roblox_place_save", "binary_upload_finish", "asset_import_files"]);
+const mssrPersistToolNames = new Set(["git_commit_all", "roblox_place_save", "binary_upload_finish", "asset_import_files", "geometry_workspace_import", "geometry_workspace_draft"]);
 const mssrExternalSideEffectToolNames = new Set([
   "remote_node_exec", "remote_node_upload_file", "roblox_mcp_action", "godot_mcp_action", "godot_scene_open",
   "whiteboard_add_text", "whiteboard_add_svg", "whiteboard_add_diagram", "whiteboard_insert_image",
@@ -664,6 +665,7 @@ export function createToolRegistry(modules: readonly BridgeToolModule[]): Bridge
 
 const defaultToolModules: readonly BridgeToolModule[] = [
   coreToolModule,
+  mcpAppsToolModule,
   fileNavigationToolModule,
   storageGrowthToolModule,
   fileWritingToolModule,

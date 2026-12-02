@@ -1,0 +1,36 @@
+{
+  "schema": "mauroprime-app-manifest-v1",
+  "apps": [
+    {
+      "id": "runtime-demo",
+      "title": "App Runtime",
+      "description": "Datos sintéticos para probar la recarga, no métricas del Bridge.",
+      "components": [
+        {
+          "kind": "metric",
+          "title": "Revisión de ejemplo",
+          "value": "A"
+        },
+        {
+          "kind": "progress",
+          "title": "Progreso simulado",
+          "value": 25
+        },
+        {
+          "kind": "rows",
+          "title": "Capacidades del ejemplo",
+          "rows": [
+            {
+              "label": "Plantilla",
+              "value": "Estable"
+            },
+            {
+              "label": "Datos",
+              "value": "Recargables"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

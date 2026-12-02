@@ -1,0 +1,96 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>App Runtime V2</title><style>:root{color-scheme:light dark;font:14px system-ui,sans-serif;--accent:#397dbb;--border:color-mix(in srgb,currentColor 18%,transparent)}*{box-sizing:border-box}body{margin:0;padding:12px}h1{font-size:20px;margin:0}p{margin:6px 0;opacity:.76;overflow-wrap:anywhere}header{margin-bottom:14px}h2{font-size:13px;font-weight:600;margin:0 0 12px}.components{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}.component{min-width:0;border:1px solid var(--border);padding:14px;border-radius:12px}.wide{grid-column:1/-1}.metric{font-size:30px;font-weight:650;font-variant-numeric:tabular-nums}.row{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--border);padding:8px 0;overflow-wrap:anywhere}.state{font-size:12px}.state[data-state=ready]{color:light-dark(#176b3b,#8cd9a4)}.state[data-state=failed]{color:light-dark(#a83131,#ff9999)}.chart-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.readout{font-size:12px;opacity:.8;display:block;overflow-wrap:anywhere}svg{display:block;width:100%;max-height:240px;overflow:visible}.gridline{stroke:currentColor;opacity:.12}.axis{font-size:9px;fill:currentColor}.series{stroke:var(--accent);stroke-width:2.5;fill:none}.datum{fill:var(--accent);cursor:pointer;transition:opacity .15s}.datum:hover,.datum.selected{stroke:currentColor;stroke-width:2}.datum:focus-visible{outline:none;stroke:currentColor;stroke-width:2}progress{width:100%;accent-color:var(--accent)}button,input,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--border);border-radius:6px;padding:7px;max-width:100%}button{cursor:pointer}.sort{border:0;padding:0;font-weight:600;text-align:left}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent)}.table-wrap{overflow:auto;margin-top:8px}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:8px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}th[aria-sort=ascending] button:after{content:" ↑"}th[aria-sort=descending] button:after{content:" ↓"}@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#toolbar{display:flex;justify-content:flex-end;gap:6px;margin-bottom:10px}#toolbar button:disabled{opacity:.4;cursor:default}footer{font-size:11px;opacity:.7;margin-top:10px} [hidden]{display:none!important}</style></head><body><div id="toolbar"><select id="appSelect" aria-label="Aplicación" hidden></select><button id="refresh" disabled aria-label="Actualizar datos" title="Actualizar datos">Actualizar</button></div><div id="root"></div><footer id="revision"></footer><p id="status" role="status"></p><script>"use strict";
+// Declarative components only. No HTML injection, script execution or server actions.
+const NS="http://www.w3.org/2000/svg";
+function el(tag,value,cls){const e=document.createElement(tag);if(value!==undefined)e.textContent=String(value);if(cls)e.className=cls;return e}
+function svg(tag,attrs){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e}
+const fmt=v=>new Intl.NumberFormat("es-AR",{maximumFractionDigits:3}).format(v);
+const display=v=>v===null?"—":typeof v==="boolean"?(v?"Sí":"No"):String(v);
+function chart(c,box,state){
+ const header=el("div",undefined,"chart-controls"),select=el("select");select.setAttribute("aria-label","Tipo de gráfico: "+c.title);
+ for(const [k,l] of [["bar","Barras"],["line","Línea"]]){const o=el("option",l);o.value=k;select.append(o)}select.value=state.style??c.style;
+ const readout=el("output","Seleccioná un punto","readout"),plot=svg("svg",{viewBox:"0 0 360 160",role:"group","aria-label":c.title});
+ header.append(select,readout);box.append(header,plot);
+ function draw(){
+  plot.replaceChildren();const pts=c.points,lo=Math.min(0,...pts.map(p=>p.value)),hi=Math.max(0,...pts.map(p=>p.value)),span=hi-lo||1,x=i=>pts.length===1?190:42+i*292/(pts.length-1),y=v=>135-(v-lo)*112/span;
+  for(let j=0;j<=4;j++){const v=lo+span*j/4,Y=y(v);plot.append(svg("line",{x1:42,x2:340,y1:Y,y2:Y,class:"gridline"}));const label=svg("text",{x:37,y:Y+3,"text-anchor":"end",class:"axis"});label.textContent=fmt(v);plot.append(label)}
+  if(select.value==="line")plot.append(svg("polyline",{points:pts.map((p,i)=>x(i)+","+y(p.value)).join(" "),class:"series"}));
+  for(let i=0;i<pts.length;i++){const p=pts[i],X=x(i),Y=y(p.value),width=Math.max(2,Math.min(24,260/pts.length)),node=select.value==="bar"?svg("rect",{x:X-width/2,y:Math.min(y(0),Y),width,height:Math.max(1,Math.abs(y(0)-Y)),rx:2,class:"datum"}):svg("circle",{cx:X,cy:Y,r:4,class:"datum"});const label=p.label+": "+fmt(p.value)+(c.unit?" "+c.unit:"");node.setAttribute("tabindex","0");node.setAttribute("role","button");node.setAttribute("aria-label",label);const t=svg("title",{});t.textContent=label;node.append(t);const pick=()=>{readout.textContent=label;plot.querySelectorAll(".datum").forEach(n=>n.classList.toggle("selected",n===node))};node.addEventListener("click",pick);node.addEventListener("focus",pick);node.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick()}});plot.append(node);
+  if(i===0||i===pts.length-1||pts.length<=5){const l=svg("text",{x:X,y:153,"text-anchor":"middle",class:"axis"});l.textContent=p.label.slice(0,12);plot.append(l)}}
+ }
+ select.addEventListener("change",()=>{state.style=select.value;readout.textContent="Seleccioná un punto";draw()});draw();
+}
+function table(c,box,state){
+ const search=el("input");search.type="search";search.placeholder="Filtrar filas";search.setAttribute("aria-label","Filtrar "+c.title);
+ const count=el("output",undefined,"readout"),wrap=el("div",undefined,"table-wrap"),t=el("table"),head=el("thead"),tr=el("tr"),body=el("tbody");let sortKey=c.columns.some(col=>col.key===state.sortKey)?state.sortKey:null,asc=state.asc??true;search.value=state.filter??"";
+ const buttons=new Map();for(const col of c.columns){const th=el("th"),b=el("button",col.label,"sort");th.scope="col";b.addEventListener("click",()=>{asc=sortKey===col.key?!asc:true;sortKey=col.key;state.sortKey=sortKey;state.asc=asc;draw()});buttons.set(col.key,th);th.append(b);tr.append(th)}head.append(tr);t.append(head,body);wrap.append(t);box.append(search,count,wrap);
+ function draw(){const q=search.value.toLocaleLowerCase("es-AR"),rows=c.rows.filter(r=>c.columns.some(col=>display(r[col.key]).toLocaleLowerCase("es-AR").includes(q)));if(sortKey)rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey],v=typeof x==="number"&&typeof y==="number"?x-y:display(x).localeCompare(display(y),"es",{numeric:true});return asc?v:-v});for(const [k,th] of buttons)th.setAttribute("aria-sort",k===sortKey?(asc?"ascending":"descending"):"none");body.replaceChildren();for(const r of rows){const row=el("tr");for(const col of c.columns)row.append(el("td",display(r[col.key])));body.append(row)}count.textContent=rows.length+" / "+c.rows.length+" filas";if(!rows.length){const row=el("tr"),cell=el("td","Sin resultados");cell.colSpan=c.columns.length;row.append(cell);body.append(row)}}
+ search.addEventListener("input",()=>{state.filter=search.value.slice(0,240);draw()});search.maxLength=240;draw();
+}
+const states={ready:"Operativo",pending:"Pendiente",failed:"Error",unknown:"Desconocido"};
+// Per-app/component UI state, bounded independently of manifest data.
+const uiState=new Map();
+function componentState(app,c){const k=app.id+":"+c.id;let state=uiState.get(k);if(!state||state.kind!==c.kind){state={kind:c.kind};uiState.delete(k);uiState.set(k,state);if(uiState.size>192)uiState.delete(uiState.keys().next().value)}return state}
+function renderApp(app,root){
+ const fragment=document.createDocumentFragment(),header=el("header");header.append(el("h1",app.title),el("p",app.description));fragment.append(header);const grid=el("main",undefined,"components");fragment.append(grid);
+ for(const c of app.components){const box=el("section",undefined,"component");box.dataset.componentId=c.id;box.append(el("h2",c.title));
+ if(c.kind==="metric")box.append(el("div",c.value,"metric"));
+ else if(c.kind==="text")box.append(el("p",c.text));
+ else if(c.kind==="progress"){const p=el("progress");p.max=100;p.value=c.value;p.setAttribute("aria-label",c.title);box.append(p,el("p",fmt(c.value)+" %"))}
+ else if(c.kind==="rows")for(const r of c.rows){const row=el("div",undefined,"row");row.append(el("span",r.label),el("span",r.value));box.append(row)}
+ else if(c.kind==="chart")chart(c,box,componentState(app,c));
+ else if(c.kind==="table"){box.classList.add("wide");table(c,box,componentState(app,c))}
+ else if(c.kind==="status")for(const item of c.items){const row=el("div",undefined,"row");const status=el("span",states[item.state],"state");status.dataset.state=item.state;row.append(el("span",item.label),status);box.append(row);if(item.detail)box.append(el("p",item.detail))}
+ else throw Error("Unsupported component");
+ if(c.detail)box.append(el("p",c.detail));grid.append(box)}
+ root.replaceChildren(fragment);
+}
+
+const $=id=>document.getElementById(id),host=window.parent;
+let ready=false,current=null,pending=null,seq=1,lastSize="",generation=0,closed=false;
+const idOk=x=>typeof x==="string"&&/^[a-z][a-z0-9-]{0,39}$/.test(x);
+const str=(v,n)=>typeof v==="string"&&v.length<=n;
+const arr=(v,n)=>Array.isArray(v)&&v.length<=n;
+const num=v=>typeof v==="number"&&Number.isFinite(v)&&Math.abs(v)<=1e12;
+function validComponent(c){
+ if(!c||!idOk(c.id)||!str(c.title,120)||(c.detail!==undefined&&!str(c.detail,240)))return false;
+ switch(c.kind){
+ case "text":return str(c.text,1200);
+ case "metric":return str(c.value,80);
+ case "progress":return num(c.value)&&c.value>=0&&c.value<=100;
+ case "rows":return arr(c.rows,20)&&c.rows.every(r=>r&&str(r.label,120)&&str(r.value,240));
+ case "chart":return ["bar","line"].includes(c.style)&&(c.unit===undefined||str(c.unit,24))&&arr(c.points,60)&&c.points.length>0&&c.points.every(p=>p&&str(p.label,120)&&num(p.value));
+ case "status":return arr(c.items,20)&&c.items.every(r=>r&&str(r.label,120)&&["ready","pending","failed","unknown"].includes(r.state)&&(r.detail===undefined||str(r.detail,240)));
+ case "table":return arr(c.columns,8)&&c.columns.length>0&&c.columns.every(k=>k&&idOk(k.key)&&str(k.label,120))&&new Set(c.columns.map(k=>k.key)).size===c.columns.length&&arr(c.rows,100)&&c.rows.every(r=>r&&typeof r==="object"&&!Array.isArray(r)&&Object.keys(r).length===c.columns.length&&c.columns.every(k=>Object.hasOwn(r,k.key)&&(r[k.key]===null||typeof r[k.key]==="boolean"||num(r[k.key])||str(r[k.key],240))));
+ default:return false;
+ }
+}
+function valid(v){
+ if(!v||v.schema!=="mauroprime-app-runtime-v2"||!str(v.revision,64)||!/^[a-f0-9]{64}$/.test(v.revision)||v.writes!==false||!["ready","missing","invalid"].includes(v.status)||!["builtin","local"].includes(v.source)||!arr(v.apps,12)||!v.apps.length||!v.apps.every(a=>a&&idOk(a.id)&&str(a.title,120))||new Set(v.apps.map(a=>a.id)).size!==v.apps.length)return false;
+ const a=v.app;return !!a&&idOk(a.id)&&v.apps.some(x=>x.id===a.id)&&str(a.title,120)&&str(a.description,240)&&arr(a.components,16)&&a.components.length>0&&a.components.every(validComponent)&&new Set(a.components.map(c=>c.id)).size===a.components.length;
+}
+function notify(method,params){host.postMessage({jsonrpc:"2.0",method,params},"*")}
+function resize(){if(!ready||closed)return;const width=document.documentElement.clientWidth,height=Math.ceil(document.body.getBoundingClientRect().height);const key=width+"x"+height;if(width>0&&height>0&&key!==lastSize){lastSize=key;notify("ui/notifications/size-changed",{width,height})}}
+function parseResult(r){if(r?.isError)throw Error("Tool error");return r?.structuredContent??JSON.parse(r?.content?.find(x=>x.type==="text")?.text||"null")}
+function render(v){
+ if(!valid(v))throw Error("Incompatible v2 payload");
+ renderApp(v.app,$("root"));current=v;
+ $("revision").textContent="Revisión "+v.revision.slice(0,12)+" · "+(v.source==="local"?"manifest local":"ejemplo integrado");
+ $("status").textContent=v.status==="invalid"?"Manifest inválido; se conserva la última revisión válida.":v.status==="missing"&&v.source==="local"?"Manifest ausente; se conserva la revisión disponible.":"";
+ $("appSelect").replaceChildren();for(const a of v.apps){const o=el("option",a.title);o.value=a.id;$("appSelect").append(o)}$("appSelect").value=v.app.id;$("appSelect").hidden=v.apps.length<2;controls();resize()
+}
+function controls(){$("refresh").disabled=!ready||closed||!current||!!pending;$("appSelect").disabled=!!pending||closed}
+function clearPending(){if(pending)clearTimeout(pending.timer);pending=null}
+function refresh(appId){if(!ready||closed||pending||!idOk(appId))return;const id=++seq,g=generation;pending={id,g,appId,timer:setTimeout(()=>{pending=null;controls();$("status").textContent="No se confirmó la actualización.";if(current)$("appSelect").value=current.app.id},12000)};controls();host.postMessage({jsonrpc:"2.0",id,method:"tools/call",params:{name:"app_runtime_v2_read",arguments:{appId}}},"*")}
+$("refresh").onclick=()=>{if(current)refresh(current.app.id)};$("appSelect").onchange=()=>refresh($("appSelect").value);
+window.addEventListener("message",e=>{
+ if(e.source!==host||e.data?.jsonrpc!=="2.0"||closed)return;const m=e.data;
+ if(!ready&&m.id===1&&m.result?.protocolVersion==="2026-01-26"){ready=true;notify("ui/notifications/initialized");controls();resize();return}if(!ready)return;
+ if(m.method==="ui/notifications/tool-result"){generation++;clearPending();try{render(parseResult(m.params))}catch{$("status").textContent="Datos incompatibles."}controls()}
+ else if(pending&&m.id===pending.id&&!m.method){const p=pending;clearPending();try{if(m.error)throw Error("Host");const v=parseResult(m.result);if(v?.app?.id!==p.appId)throw Error("Unexpected app");if(p.g===generation)render(v)}catch{$("status").textContent="No se pudo actualizar.";if(current)$("appSelect").value=current.app.id}controls()}
+ else if(m.method==="ping"&&m.id!==undefined)host.postMessage({jsonrpc:"2.0",id:m.id,result:{}},"*");
+ else if(m.method==="ui/resource-teardown"&&m.id!==undefined){clearPending();closed=true;ready=false;controls();observer?.disconnect();host.postMessage({jsonrpc:"2.0",id:m.id,result:{}},"*")}
+});
+const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(resize):null;observer?.observe(document.body);
+if(host!==window)host.postMessage({jsonrpc:"2.0",id:1,method:"ui/initialize",params:{appInfo:{name:"App Runtime V2",version:"2.0.0"},appCapabilities:{},protocolVersion:"2026-01-26"}},"*");
+</script></body></html>

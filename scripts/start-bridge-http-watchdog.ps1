@@ -17,6 +17,8 @@ param(
   [int]$ConsecutiveFailureThreshold = 3,
   [ValidateRange(15, 600)]
   [int]$AliveReadinessGraceSeconds = 90,
+  [ValidateRange(15, 600)]
+  [int]$TunnelAliveReadinessGraceSeconds = 90,
   [int]$RestartDelaySeconds = 2,
   [int]$SessionIdleMs = 1800000,
   [int]$CapacityReclaimIdleMs = 15000,
@@ -50,6 +52,12 @@ function Write-BridgeLog {
   param([string]$Message, [string]$Level = "info")
   $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
   Write-Host "[$timestamp] [bridge-http-watchdog] [$Level] $Message"
+}
+
+function Test-BridgeReadinessRecoveryDue {
+  param([bool]$ProcessAlive, [int]$Failures, [int]$FailureAgeSeconds, [int]$FailureThreshold, [int]$GraceSeconds)
+  # A dead child must be replaced promptly; a living child gets a sustained grace interval.
+  return (-not $ProcessAlive -or ($Failures -ge $FailureThreshold -and $FailureAgeSeconds -ge $GraceSeconds))
 }
 
 function Test-HttpText {
@@ -605,6 +613,7 @@ $watchdogMutex = $null
 $bridgeReadinessFailures = 0
 $bridgeReadinessFailureStartedAt = $null
 $tunnelReadinessFailures = 0
+$tunnelReadinessFailureStartedAt = $null
 
 try {
   $watchdogMutex = Enter-BridgeWatchdogSingleton
@@ -637,7 +646,14 @@ try {
       $bridgeReadinessFailures += 1
       if (-not $bridgeReadinessFailureStartedAt) { $bridgeReadinessFailureStartedAt = Get-Date }
     }
-    if ($tunnelReady) { $tunnelReadinessFailures = 0 } else { $tunnelReadinessFailures += 1 }
+    if ($tunnelReady) {
+      $tunnelReadinessFailures = 0
+      $tunnelReadinessFailureStartedAt = $null
+    }
+    else {
+      $tunnelReadinessFailures += 1
+      if (-not $tunnelReadinessFailureStartedAt) { $tunnelReadinessFailureStartedAt = Get-Date }
+    }
 
     $bridgeProcessAlive = $false
     if ($bridgeProcess -and $bridgeProcess.Process) {
@@ -697,16 +713,14 @@ try {
       $bridgeReadinessFailures = 0
       $bridgeReadinessFailureStartedAt = $null
       $tunnelReadinessFailures = 0
+      $tunnelReadinessFailureStartedAt = $null
       Write-RestartAck -Request $request -Action "restart-$mode"
     }
     elseif (-not $bridgeReady) {
       $bridgeReadinessFailureAgeSeconds = if ($bridgeReadinessFailureStartedAt) {
         [int][math]::Floor(((Get-Date) - $bridgeReadinessFailureStartedAt).TotalSeconds)
       } else { 0 }
-      $bridgeReadinessSustained = $bridgeProcessAlive -and
-        $bridgeReadinessFailures -ge $ConsecutiveFailureThreshold -and
-        $bridgeReadinessFailureAgeSeconds -ge $AliveReadinessGraceSeconds
-      if (-not $bridgeProcessAlive -or $bridgeReadinessSustained) {
+      if (Test-BridgeReadinessRecoveryDue -ProcessAlive $bridgeProcessAlive -Failures $bridgeReadinessFailures -FailureAgeSeconds $bridgeReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $AliveReadinessGraceSeconds) {
         $bridgeRecoveryReason = if (-not $bridgeProcessAlive) { "process-exited" } else { "readiness-sustained" }
         $bridgeRecoveryId = [guid]::NewGuid().ToString("N")
         $bridgePreviousProcessState = $bridgeProcess
@@ -739,7 +753,10 @@ try {
       }
     }
     elseif (-not $tunnelReady) {
-      if (-not $tunnelProcessAlive -or $tunnelReadinessFailures -ge $ConsecutiveFailureThreshold) {
+      $tunnelReadinessFailureAgeSeconds = if ($tunnelReadinessFailureStartedAt) {
+        [int][math]::Floor(((Get-Date) - $tunnelReadinessFailureStartedAt).TotalSeconds)
+      } else { 0 }
+      if (Test-BridgeReadinessRecoveryDue -ProcessAlive $tunnelProcessAlive -Failures $tunnelReadinessFailures -FailureAgeSeconds $tunnelReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $TunnelAliveReadinessGraceSeconds) {
         $tunnelRecoveryReason = if (-not $tunnelProcessAlive) { "process-exited" } else { "readiness-threshold" }
         $tunnelRecoveryId = [guid]::NewGuid().ToString("N")
         $tunnelRecoveryFailureCount = $tunnelReadinessFailures
@@ -759,16 +776,19 @@ try {
           recoveryReason = $tunnelRecoveryReason
           recoveryAction = "restart-tunnel"
           readinessFailures = $tunnelRecoveryFailureCount
+          readinessFailureAgeSeconds = $tunnelReadinessFailureAgeSeconds
+          aliveReadinessGraceSeconds = $TunnelAliveReadinessGraceSeconds
           processBeforeRecovery = $tunnelProcessEvidenceBeforeRecovery
           processAfterRecovery = Get-BridgeWatchdogProcessSnapshot -Process $tunnelPreviousProcess -Trigger $tunnelRecoveryReason -ReadinessFailures $tunnelRecoveryFailureCount
           replacementProcess = Get-BridgeWatchdogProcessSnapshot -Process $tunnelReplacementProcess -Trigger "replacement"
         }
         $tunnelProcess = $tunnelReplacementState
         $tunnelReadinessFailures = 0
+        $tunnelReadinessFailureStartedAt = $null
         Write-RestartAck -Request $null -Action "auto-restart-tunnel-$tunnelRecoveryReason" -Evidence $tunnelRecoveryEvidence
       }
       else {
-        Write-BridgeLog "Tunnel readiness probe failed ($tunnelReadinessFailures/$ConsecutiveFailureThreshold) while process is alive; deferring restart" "warn"
+        Write-BridgeLog "Tunnel readiness probe failed ($tunnelReadinessFailures/$ConsecutiveFailureThreshold) while process is alive; ageSeconds=$tunnelReadinessFailureAgeSeconds graceSeconds=$TunnelAliveReadinessGraceSeconds; deferring restart" "warn"
       }
     }
 

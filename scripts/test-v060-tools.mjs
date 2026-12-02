@@ -120,6 +120,65 @@ const root = path.join(sandbox, 'project');
 fs.mkdirSync(root, {recursive:true});
 
 try {
+  // Directory inventory: independent known totals, scoped depth, and separate scan/delivery bounds.
+  const inventory = path.join(root, 'directory-inventory');
+  fs.mkdirSync(path.join(inventory, 'nested'), {recursive:true});
+  fs.writeFileSync(path.join(inventory, 'alpha.txt'), 'abc');
+  fs.writeFileSync(path.join(inventory, 'nested', 'beta.txt'), '12345');
+  fs.writeFileSync(path.join(inventory, 'nested', 'empty.txt'), '');
+  const shallow = await call('list_dir',{path:inventory});
+  assert.deepEqual(shallow.summary,{scannedEntries:2,directories:1,files:1,other:0,fileBytes:3});
+  assert.equal(shallow.scan.complete,true);
+  const detail = await call('list_dir',{path:inventory,depth:2,maxEntries:1000});
+  const summaryOnly = await call('list_dir',{path:inventory,depth:2,maxEntries:0});
+  assert.deepEqual(detail.summary,{scannedEntries:4,directories:1,files:3,other:0,fileBytes:8});
+  assert.deepEqual(summaryOnly.summary,detail.summary);
+  assert.equal(summaryOnly.scan.complete,true);
+  assert.equal(summaryOnly.scan.snapshotAtomic,false);
+  assert.equal(summaryOnly.entries.length,0);
+  assert.equal(summaryOnly.delivery.omittedScannedEntries,4);
+  assert.equal(summaryOnly.delivery.truncated,true);
+  const empty = path.join(root,'empty-inventory');
+  fs.mkdirSync(empty);
+  const emptySummary = await call('list_dir',{path:empty,maxEntries:0});
+  assert.deepEqual(emptySummary.summary,{scannedEntries:0,directories:0,files:0,other:0,fileBytes:0});
+  assert.equal(emptySummary.scan.complete,true);
+  assert.equal(emptySummary.delivery.truncated,false);
+  const crowded = path.join(root,'crowded-inventory');
+  fs.mkdirSync(crowded);
+  for(let i=0;i<201;i++)fs.writeFileSync(path.join(crowded,String(i)+'.txt'),'x');
+  const limited = await call('list_dir',{path:crowded,maxEntries:3});
+  assert.equal(limited.summary.scannedEntries,200);
+  assert.equal(limited.summary.fileBytes,200);
+  assert.equal(limited.scan.complete,false);
+  assert.deepEqual(limited.scan.limitsReached,['per-directory']);
+  assert.equal(limited.delivery.omittedScannedEntries,197);
+  fs.symlinkSync(inventory,path.join(empty,'linked-inventory'),process.platform==='win32'?'junction':'dir');
+  const link = await call('list_dir',{path:empty,depth:5,maxEntries:10});
+  assert.deepEqual(link.summary,{scannedEntries:1,directories:0,files:0,other:1,fileBytes:0});
+  assert.equal(link.scan.complete,true);
+  // A real repository tree is independently enumerated without the projection helper.
+  const realRoot = path.join(process.cwd(),'src');
+  function oracle(dir,depth) {
+    const total={scannedEntries:0,directories:0,files:0,other:0,fileBytes:0};
+    for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+      total.scannedEntries++;
+      const full=path.join(dir,entry.name),stat=fs.lstatSync(full);
+      if(entry.isDirectory()&&stat.isDirectory()){
+        total.directories++;
+        if(depth>1){const sub=oracle(full,depth-1);for(const k of Object.keys(total))total[k]+=sub[k];}
+      }else if(entry.isFile()&&stat.isFile()){total.files++;total.fileBytes+=stat.size;}
+      else total.other++;
+    }
+    return total;
+  }
+  const realDetail=await call('list_dir',{path:realRoot,depth:2,maxEntries:1000});
+  const realSummary=await call('list_dir',{path:realRoot,depth:2,maxEntries:0});
+  assert.equal(realDetail.scan.complete,true);
+  assert.deepEqual(realDetail.summary,oracle(realRoot,2));
+  assert.deepEqual(realSummary.summary,realDetail.summary);
+  assert.equal(realDetail.delivery.truncated,false);
+  console.log('Directory inventory verified',JSON.stringify({summary:realSummary.summary,detailBytes:Buffer.byteLength(JSON.stringify(realDetail)),summaryBytes:Buffer.byteLength(JSON.stringify(realSummary))}));
   const liveRobloxCatalog = classifyRobloxMcpToolCatalog({
     liveTools: [{name:'skill'}],
     attempts: 1,
@@ -258,6 +317,14 @@ try {
   if (!delegatedActionTool?.description?.includes('use them without another discovery call')) throw new Error('bridge_tool_action must support route-provided immediate fallback');
   if (!delegatedQueryTool?.inputSchema?.properties?.traceId || !delegatedActionTool?.inputSchema?.properties?.traceId) throw new Error('delegated wrappers must expose optional MSSR trace control');
   const expectedNeutral = ['mssr_context_ack','mssr_semantic_evidence_relation_review','mssr_librarian_jev_select','mssr_project_context_ref_split_plan','blender_activity_trace','godot_scene_open','whiteboard_capture_pc_view', 'whiteboard_add_text', 'whiteboard_add_svg', 'whiteboard_add_diagram', 'whiteboard_insert_image', 'quietdesk_desktop_capture', 'mssr_trace_working_update', 'mssr_trace_record', 'mssr_observatory_epoch_start'];
+  const reviewedAppEffects = { geometry_topology_propose: 'persist', geometry_topology_prepare: 'execute', geometry_topology_approve: 'persist', geometry_assembly_draft: 'persist', geometry_assembly_prepare: 'execute', geometry_assembly_revise: 'persist', app_forms_v2_receive: 'persist', app_forms_receive: 'persist', geometry_workspace_import: 'persist', geometry_workspace_draft: 'persist' };
+  for (const [name, effect] of Object.entries(reviewedAppEffects)) {
+    const tool = registry.tools.find(t => t.name === name);
+    assert.equal(tool?.annotations?.readOnlyHint, false, name);
+    assert.equal(tool?.annotations?.destructiveHint, false, name);
+    assert.equal(tool?.metadata?.mssrLifecycle?.effect, effect, name);
+    expectedNeutral.push(name);
+  }
   if (registry.riskSummary.neutral.length !== expectedNeutral.length || expectedNeutral.some((name) => !registry.riskSummary.neutral.includes(name))) throw new Error(`unexpected neutral tools: ${registry.riskSummary.neutral.join(', ')}`);
   if (!registry.riskSummary.readOnly.includes('project_context_audit') || !registry.riskSummary.readOnly.includes('project_change_consistency')) throw new Error('project context audit/consistency tools must be classified as read-only Bridge tools');
   if (!registry.riskSummary.readOnly.includes('mssr_librarian_evidence_pack')) throw new Error('mssr_librarian_evidence_pack must be classified as read-only');
@@ -347,6 +414,51 @@ try {
   if (!evidenceTool || !registry.riskSummary.readOnly.includes('mssr_trace_evidence') || evidenceTool.metadata?.lifecycle !== 'protected') throw new Error('mssr_trace_evidence metadata/risk failed');
   if (workOnceTool?.inputSchema?.properties?.timeoutMs?.maximum !== 86400000) throw new Error('work_once accepted timeout range regression');
   if (!/60000 ms \(60 seconds\)/i.test(workOnceTool?.description || '') || !/safe redirect/i.test(workOnceTool?.description || '') || !/work_begin\/terminal_start/i.test(workOnceTool?.description || '')) throw new Error('work_once timeout redirect guidance regression');
+  // The delivery budget applies to both aliases and both streams, not execution.
+  const noisyCommand = 'node -e "process.stdout.write(\'x\'.repeat(20000));process.stderr.write(\'y\'.repeat(4000));process.exitCode=7"';
+  const compactCommand = await call('run_command',{command:noisyCommand,cwd:process.cwd()});
+  assert.equal(compactCommand.code,7);
+  assert.equal(compactCommand.stdout.length+compactCommand.stderr.length,12000);
+  assert.equal(compactCommand.stderr.length,4000);
+  assert.equal(compactCommand.delivery.truncated,true);
+  assert.equal(compactCommand.delivery.omittedStdoutChars,12000);
+  const detailedCommand = await call('work_once',{command:noisyCommand,cwd:process.cwd(),maxChars:30000});
+  assert.equal(detailedCommand.code,7);
+  assert.equal(detailedCommand.stdout.length,20000);
+  assert.equal(detailedCommand.stderr.length,4000);
+  assert.equal(detailedCommand.delivery.truncated,false);
+  const metadataCommand = await call('run_command',{command:noisyCommand,cwd:process.cwd(),maxChars:0});
+  assert.equal(metadataCommand.code,7);
+  assert.equal(metadataCommand.stdout+metadataCommand.stderr,'');
+  assert.equal(metadataCommand.delivery.omittedStdoutChars,20000);
+  assert.equal(metadataCommand.delivery.omittedStderrChars,4000);
+  const hugeCommand = 'node -e "process.stdout.write(\'x\'.repeat(600000));process.stderr.write(\'y\'.repeat(4000));process.exitCode=7"';
+  const huge = await call('run_command',{command:hugeCommand,cwd:process.cwd()});
+  assert.equal(huge.code,7);
+  assert.equal(huge.capture.truncated,true);
+  assert.equal(huge.capture.omittedStdoutChars,600000-524288);
+  assert.equal(huge.delivery.omittedStdoutChars,524288-8000);
+  assert.equal(huge.stdout.length+huge.stderr.length,12000);
+  const work = await call('work_begin',{command:hugeCommand,cwd:process.cwd(),timeoutMs:10000,timeoutAction:'terminate'});
+  try {
+    let snap;
+    for(let i=0;i<30;i++){
+      snap=await call('work_peek',{sessionId:work.id});
+      if(!snap.running) break;
+      await new Promise(r=>setTimeout(r,100));
+    }
+    assert.equal(snap.running,false);
+    assert.equal(snap.exitCode,7);
+    assert.equal(snap.capture.omittedStdoutChars,600000-524288);
+    assert.equal(snap.delivery.omittedStdoutChars,524288-8000);
+    assert.equal(snap.stdout.length+snap.stderr.length,12000);
+    const detailed=await call('terminal_read',{sessionId:work.id,maxChars:100000});
+    assert.equal(detailed.stdout.length+detailed.stderr.length,100000);
+    assert.equal(detailed.capture.truncated,true);
+    const metadata=await call('terminal_read',{sessionId:work.id,maxChars:0});
+    assert.equal(metadata.stdout+metadata.stderr,'');
+    assert.equal(metadata.exitCode,7);
+  } finally { await call('work_finish',{sessionId:work.id}); }
   const redirectedWork = await call('work_once',{command:'node --version',timeoutMs:120000});
   if (redirectedWork.executed !== false || redirectedWork.redirected !== true || redirectedWork.reason !== 'sync-timeout-exceeds-limit' || redirectedWork.maxSyncTimeoutMs !== 60000 || redirectedWork.recommendedTool !== 'work_begin') throw new Error('work_once long-timeout redirect regression');
   if (evidenceTool.inputSchema?.properties?.limit?.default !== 100 || evidenceTool.inputSchema?.properties?.limit?.maximum !== 500) throw new Error('mssr_trace_evidence bounded limit regression');
@@ -356,7 +468,7 @@ try {
   if (verifyStartTool.inputSchema?.properties?.runtimeDataRoot?.type !== 'string') throw new Error('bridge_verify_all must expose an optional runtimeDataRoot distinct from cwd');
   if (!verifyStatusTool || !registry.riskSummary.readOnly.includes('bridge_verify_status')) throw new Error('bridge_verify_status read-only registration failed');
   const watchdogSource = fs.readFileSync(path.join(process.cwd(), 'scripts', 'start-bridge-http-watchdog.ps1'), 'utf8');
-  if (!watchdogSource.includes('[int]$ConsecutiveFailureThreshold = 3') || !watchdogSource.includes('$bridgeReadinessFailures -ge $ConsecutiveFailureThreshold') || !watchdogSource.includes('while process is alive; deferring restart') || !watchdogSource.includes('process-exited')) throw new Error('watchdog transient-readiness debounce regression');
+  if (!watchdogSource.includes('[int]$ConsecutiveFailureThreshold = 3') || !watchdogSource.includes('Test-BridgeReadinessRecoveryDue -ProcessAlive $bridgeProcessAlive -Failures $bridgeReadinessFailures -FailureAgeSeconds $bridgeReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $AliveReadinessGraceSeconds') || !watchdogSource.includes('$Failures -ge $FailureThreshold -and $FailureAgeSeconds -ge $GraceSeconds') || !watchdogSource.includes('while process is alive;') || !watchdogSource.includes('deferring restart') || !watchdogSource.includes('process-exited')) throw new Error('watchdog transient-readiness debounce regression');
   if (!watchdogSource.includes('$psi.Environment["BRIDGE_MCP_CODE_ROOT"] = $BridgeCodeRoot') || !watchdogSource.includes('$psi.Environment["BRIDGE_MCP_PROJECT_ROOT"] = $ProjectRoot') || !watchdogSource.includes('$psi.WorkingDirectory = $ProjectRoot')) throw new Error('watchdog must keep code-root identity separate from runtime/data working directory');
   const verifyAllSource = fs.readFileSync(path.join(process.cwd(), 'scripts', 'verify-all.ps1'), 'utf8');
   const bridgeDoctorSource = fs.readFileSync(path.join(process.cwd(), 'scripts', 'bridge-doctor.ps1'), 'utf8');
@@ -575,7 +687,7 @@ try {
     enabled:true,sqliteAvailable:true,scope:'active',days:30,since:'2026-08-01T00:00:00.000Z',
     rows:Array.from({length:44},(_,i)=>({
       toolName:'quiet_repeated_tool',error:i<40?max45Error:max60Error,
-      observedAt:`2026-08-20T05:${String(i%50).padStart(2,'0')}:00.000Z`,workflowKey:`workflow-${i%8}`,traceId:`trace-${i}`,
+      observedAt:`2026-08-20T05:${String(i%50).padStart(2,'0')}:00.000Z`,workflowKey:`workflow-${i%8}`,traceId:`trace-${i}`,taskKey:`job-${i}`,
     })),
   }, '2026-08-20T06:00:00.000Z');
   if (repeatedFriction.clusters.length !== 1 || repeatedFriction.clusters[0].occurrenceCount !== 44 || repeatedFriction.clusters[0].distinctWorkflowCount !== 8 || repeatedFriction.clusters[0].priorityScore !== 100 || repeatedFriction.clusters[0].level !== 'error') throw new Error(`repeated friction clustering failed: ${JSON.stringify(repeatedFriction.clusters)}`);

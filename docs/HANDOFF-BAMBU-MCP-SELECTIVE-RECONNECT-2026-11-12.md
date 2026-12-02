@@ -38,6 +38,27 @@
 - El proceso Bambu anterior terminó con HTTP. No se observó un hijo bajo el PID nuevo de Bridge: el adaptador lo inicia al pedir `bambu_mcp_status`, `bambu_mcp_tool_list` o `bambu_mcp_tool_call`. La salud del hijo/catálogo tras este reinicio sigue pendiente de lectura en el host autorizado.
 - Studio, AMS, impresora y trabajos de impresión no se tocaron.
 
+## Corrección candidata de frescura — 2026-11-24
+
+- `src/tools/bambu-mcp-connection.ts`: la huella de fuente incluye el entrypoint y los módulos hermanos `bambu_*.py`, ordenados por nombre, con SHA-256 individual. Detecta altas, ediciones y bajas de esos módulos incluso si `server.py` y el catálogo no cambian. No incluye dependencias externas, archivos de configuración ni subpaquetes: no afirmar cobertura de todo el entorno Python.
+- `scripts/test-bambu-proxy-contract.mjs`: fixture aislado de alta, edición y baja de un módulo de implementación; `npm run check`, `npm run build` y el fixture completo pasaron en `term_1795556762357_40`. El intento inicial del test sobre dist anterior expiró sin salida, por lo que no se afirma un baseline rojo observado.
+- Ownership: Bambu MCP declara y valida sus herramientas; Bridge conserva transporte, huellas y lifecycle de sus conexiones; MSSR selecciona herramientas y conserva evidencia, sin sustituir sus autorizaciones. El proxy genérico puede ejecutar operaciones mutantes y conserva su clasificación conservadora.
+- `oldCallsDrained` se limita a las solicitudes RPC del cliente saliente; no es evidencia de finalización de jobs asíncronos. Antes de reemplazar un proveedor con trabajos de fondo, verificar su lifecycle y definir un contrato explícito de continuidad/retirada con el owner. El timeout del proxy no confirma la terminación de un trabajo físico.
+- Estado: candidato guardado y compilado, sin desplegar ni reiniciar el Bridge compartido. El árbol contiene cambios de otras tareas; requiere reconciliación y gate de release antes de activar. No se modificaron autorizaciones, journal ni recibos, ni se envió una impresión. No hay evidencia de que esta corrección resuelva un rechazo externo de ejecución.
+
+### Integración candidata de actividad de workers — 2026-11-24
+
+- Antes de reemplazar un proveedor que expone `bambu_print_lan_start`, Bridge espera el drenaje de sus RPCs y consulta el `bambu_server_status` del proceso saliente. Si falta diagnóstico local válido, si no termina el drenaje o si hay workers LAN activos, difiere la reconexión y conserva el proveedor previo. `force` no anula esta protección. El alcance se limita al registro local de workers LAN, no acredita ausencia de procesos externos ni trabajos de firmware.
+- Fixture aislado verifica actividad positiva, estado desconocido, campo ausente y cero workers; conserva regresiones de frescura de módulos, drenaje, coalescencia y reemplazo fallido. `npm run check`, `npm run build` y fixture PASS (`term_1795561946386_43`, exit 0). No accede a impresora.
+- Readback real previo a despliegue: generación 6, Bambu 0.18.0, `bambu_server_status.status=stale`, sin campo nuevo de actividad. El proceso anterior no puede certificar el drenaje de workers bajo el nuevo contrato; la transición inicial requiere mantenimiento coordinado. Bridge/túnel respondían 200. Candidato guardado y compilado; no activado. No confundir la prueba con una impresión o recuperación de recibo.
+
+### Candidato de correlación explícita MSSR — 2026-11-24
+
+- Reproducción real: una consulta ordinaria de ventana Bambu devolvió `mssr-lifecycle-preflight-required`, `traceId=null`, aun después de bootstrap. La ruta estaba creada, pero el esquema dedicado `bambu_mcp_tool_call` no declaraba metadata de traza para correlación explícita entre solicitudes.
+- Se añadió `traceId` opcional con el mismo formato validado que los contratos del host. No se incorpora a `arguments` del proveedor. Se conservan confirmación exacta, clasificación conservadora, validaciones y preflight MSSR; una traza no es autorización.
+- Pruebas: `npm run check`, `npm run build`, `test-bambu-proxy-contract.mjs` y `test-mssr-lifecycle-host-adoption.mjs` PASS, `term_1795568627996_3`, exit 0. Fixture comprueba formato inválido y que la metadata de correlación no se reenvía.
+- Candidato local no desplegado; falta regenerar/validar catálogo y versión en release coordinado. No se reinicia Bridge ni Bambu mientras el usuario imprime manualmente. No se tocó el recibo legado, no se efectuó recuperación ni se envió impresión. La corrección de correlación no demuestra que el rechazo externo anterior esté resuelto.
+
 ## Handoff relacionado
 
 `docs/HANDOFF_BAMBU_WINDOW_STATUS_2026-11-09.md` conserva pendiente la causa del `Unknown tool` original: no se recuperó el nombre/wrapper exacto de la llamada de ChatGPT. La reconexión arregla la discrepancia de catálogo del proveedor, pero no prueba por sí sola qué produjo aquel error.

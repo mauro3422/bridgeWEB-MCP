@@ -1,0 +1,46 @@
+{
+  "schema": "geometry-workspace-stable-baseline-v1",
+  "version": "1.7.0",
+  "label": "B8",
+  "humanAccepted": true,
+  "primaryUri": "ui://mauroprime/geometry-workspace/v2.html",
+  "legacyUri": "ui://mauroprime/geometry-workspace/v1.html",
+  "traceId": "mssr-20261202180637-e26d29b2-689",
+  "files": [
+    {
+      "name": "viewer.ts.snapshot",
+      "source": "src/geometry-lab/viewer.ts",
+      "bytes": 44033,
+      "sha256": "e686c1a99ddcb099686f9680af2cdc598a8a6a266f7a8afe5b726f4de03b7c78"
+    },
+    {
+      "name": "viewer.js.snapshot",
+      "source": "dist/geometry-lab/viewer.js",
+      "bytes": 44040,
+      "sha256": "05880c1b37a2a89bd9bc24c9b81efb46fe0969ee3477686a1aec7f1e3172c003"
+    },
+    {
+      "name": "browser-test.mjs.snapshot",
+      "source": "scripts/test-geometry-workspace-browser.mjs",
+      "bytes": 29813,
+      "sha256": "bc661eb1099cb6e78f92bec1862073169e8d07aace7c82eae6363acc7cc5ff79"
+    },
+    {
+      "name": "mcp-test.mjs.snapshot",
+      "source": "scripts/test-mcp-apps-isolated.mjs",
+      "bytes": 13803,
+      "sha256": "4e7e7ba4852e619a19a17a82efe999a18a89704400783ee1ecbfacc086a9a252"
+    },
+    {
+      "name": "workspace.ts.snapshot",
+      "source": "src/geometry-lab/workspace.ts",
+      "bytes": 6325,
+      "sha256": "fda6f9e915b2ddf6f30edad0584caf1b1c9961e2b6d6052f3b4cd7dca9a49ffa"
+    },
+    {
+      "name": "workspace.mcp.html",
+      "bytes": 43838,
+      "sha256": "c4c28eeab3c0e554b3a015a7418d89f46e5e4a4afb727e499dad2cfc784172f7"
+    }
+  ]
+}

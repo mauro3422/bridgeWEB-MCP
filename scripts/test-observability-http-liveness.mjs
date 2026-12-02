@@ -484,6 +484,10 @@ try {
     `event loop stalled during concurrent MCP callers: ${JSON.stringify(afterConcurrentAgents.runtimeDiagnostics?.eventLoop)}`,
   );
 
+  assert.equal(afterConcurrentAgents.runtimeDiagnostics.eventLoop.clock, "monotonic");
+  assert.equal(afterConcurrentAgents.runtimeDiagnostics.eventLoop.attribution, "temporal-overlap-not-causation");
+  assert.ok(Array.isArray(afterConcurrentAgents.runtimeDiagnostics.eventLoop.recentStalls));
+  assert.ok(afterConcurrentAgents.runtimeDiagnostics.eventLoop.recentStalls.length <= 8);
   const after = afterConcurrentAgents;
   assert.equal(after.runtimeBootId, baseline.runtimeBootId, "runtime boot changed during liveness regression");
   assert.equal(after.pid, baseline.pid, "HTTP process changed during liveness regression");

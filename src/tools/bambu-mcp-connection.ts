@@ -84,7 +84,16 @@ async function withTimeout<T>(operation: Promise<T>, timeoutMs: number, message:
 async function sourceFingerprint(entry = serverPath()): Promise<string> {
   const stat = await fs.stat(entry).catch(() => null);
   if (!stat?.isFile()) throw new Error("Allowlisted standalone Bambu MCP server was not found.");
-  return digest(await fs.readFile(entry));
+  // The provider imports sibling bambu_*.py modules. Hashing only the entry
+  // point misses implementation-only edits and can leave a stale process live.
+  const root = path.dirname(entry);
+  const entryName = path.basename(entry);
+  const modules = (await fs.readdir(root, { withFileTypes: true }))
+    .filter((item) => item.isFile() && /^bambu_[a-z0-9_]+\.py$/i.test(item.name))
+    .map((item) => item.name);
+  const names = [...new Set([entryName, ...modules])].sort();
+  const records = await Promise.all(names.map(async (name) => [name, digest(await fs.readFile(path.join(root, name)))]));
+  return digest(JSON.stringify(records));
 }
 
 async function closeLink(connection: Link): Promise<void> {
@@ -232,6 +241,28 @@ async function statusOf(connection: Link, tools: ProviderTools, isRefreshing: bo
   };
 }
 
+// RPC drain is not a background-job drain. Do not retire an async-capable
+// provider unless it can report its own LAN worker registry as idle.
+async function checkLocalLanWorkersBeforeRetire(connection: Link): Promise<void> {
+  if (!connection.tools.some((tool) => tool.name === "bambu_print_lan_start")) return;
+  if (!(await drainWithin(connection, DRAIN_TIMEOUT_MS))) {
+    throw new Error("Bambu reconnect deferred: previous provider RPCs still active.");
+  }
+  if (!connection.tools.some((tool) => tool.name === "bambu_server_status")) {
+    throw new Error("Bambu reconnect deferred: local worker activity is unavailable.");
+  }
+  const result = await connection.client.callTool({ name: "bambu_server_status", arguments: {} }, undefined, { timeout: 5_000 });
+  const activity = z.object({ localBackgroundActivity: z.object({ lanWorkers: z.object({
+    status: z.literal("observed"), activeCount: z.number().int().nonnegative(),
+  }) }) }).safeParse(result.structuredContent);
+  if (result.isError || !activity.success) {
+    throw new Error("Bambu reconnect deferred: local worker activity is unknown.");
+  }
+  if (activity.data.localBackgroundActivity.lanWorkers.activeCount !== 0) {
+    throw new Error("Bambu reconnect deferred: local LAN workers still active.");
+  }
+}
+
 async function runRefresh(force: boolean): Promise<Record<string, unknown>> {
   if (refreshing) return refreshing;
   const attemptedAt = new Date().toISOString();
@@ -251,6 +282,7 @@ async function runRefresh(force: boolean): Promise<Record<string, unknown>> {
         return { ...(await statusOf(previous, previous.tools, true)), refreshed: false, reason: record.reason };
       }
 
+      if (previous && !previous.retired) await checkLocalLanWorkersBeforeRetire(previous);
       const nextGeneration = ++generation;
       const replacement = await createLink(nextGeneration);
       const old = current;
@@ -295,6 +327,7 @@ const callArgs = z.object({
   toolName: z.string().min(1).max(200),
   arguments: z.record(z.unknown()).default({}),
   confirmToolName: z.string().min(1).max(200),
+  traceId: z.string().regex(/^[A-Za-z0-9._:-]{6,128}$/).optional(),
 }).strict();
 const reconnectArgs = z.object({
   confirmation: z.literal(RECONNECT_CONFIRMATION),
@@ -328,6 +361,7 @@ export const bambuMcpConnectionToolModule: BridgeToolModule = {
           toolName: { type: "string", minLength: 1, maxLength: 200 },
           arguments: { type: "object", additionalProperties: true },
           confirmToolName: { type: "string", minLength: 1, maxLength: 200, description: "Must exactly equal toolName after reviewing the provider's live schema." },
+          traceId: { type: "string", pattern: "^[A-Za-z0-9._:-]{6,128}$", description: "Optional MSSR trace correlation metadata for Bridge only; not forwarded to the provider and not an authorization." },
         },
         required: ["toolName", "confirmToolName"],
         additionalProperties: false,

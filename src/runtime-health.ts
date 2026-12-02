@@ -11,6 +11,7 @@ import { SERVER_VERSION } from "./config.js";
 import type { BridgeNoticeInput } from "./notices.js";
 import { adaptMssrOperationalDecision } from "./operational-notices.js";
 import { RUNTIME_BOOT_ID, RUNTIME_STARTED_AT } from "./runtime-identity.js";
+import { observeHostResources, type HostResourceSample } from "./host-resource-observation.js";
 
 import { bridgeRestartStatus, tunnelHealth } from "./tools/bridge-ops.js";
 const DEFAULT_INTERVAL_MS = 60_000;
@@ -50,6 +51,7 @@ export type RuntimeHealthSnapshot = {
     lastAckAction: string | null;
   };
   transport: "not-observed";
+  resources?: HostResourceSample;
   projection: MssrInfrastructureOperationalProjection;
 };
 
@@ -65,6 +67,7 @@ export type RuntimeHealthStore = {
 export type RuntimeHealthObservation = {
   tunnel: RuntimeHealthTunnelObservation;
   restart: RuntimeHealthRestartObservation;
+  resources?: HostResourceSample;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -76,13 +79,15 @@ function boundedString(value: unknown, max = 160): string | null {
 }
 
 export async function observeBridgeRuntimeHealth(): Promise<RuntimeHealthObservation> {
-  const [tunnel, restart] = await Promise.all([
+  const [tunnel, restart, resources] = await Promise.all([
     tunnelHealth(),
     bridgeRestartStatus(process.cwd()),
+    observeHostResources(),
   ]);
   const request = asRecord(restart.request);
   const lastAck = asRecord(restart.lastAck);
   return {
+    resources,
     tunnel: {
       healthzOk: tunnel.healthz.ok === true,
       readyzOk: tunnel.readyz.ok === true,
@@ -172,6 +177,7 @@ export function buildRuntimeHealthSnapshot(
       lastAckAction: observation.restart.lastAckAction?.slice(0, 120) || null,
     },
     transport: "not-observed",
+    ...(observation.resources ? { resources: observation.resources } : {}),
     projection,
   };
 }

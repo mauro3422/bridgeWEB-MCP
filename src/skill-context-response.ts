@@ -1,7 +1,74 @@
+/** Shared encoding for the bootstrap base payload and its MCP text presentation.
+ * Host-added notices/latency metadata are outside the base responseChars count.
+ * Debug and other modes retain readable indentation. */
+export function serializeSkillContextPayload(value: unknown): string {
+  const compact = value !== null && typeof value === "object" && !Array.isArray(value)
+    && (value as Record<string, unknown>).responseMode === "compact";
+  return JSON.stringify(value, null, compact ? undefined : 2);
+}
+
 export function jsonCharacterLength(value: unknown): number {
-  // Bridge emits tool payloads with two-space JSON indentation. Measure the
-  // actual text envelope seen by MCP callers, not a smaller compact surrogate.
-  return JSON.stringify(value, null, 2).length;
+  return serializeSkillContextPayload(value).length;
+}
+
+export const bootstrapDiagnosticSections = ["timing", "guide-search", "skill-accounting"] as const;
+export type BootstrapDiagnosticSection = typeof bootstrapDiagnosticSections[number];
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown> : undefined;
+}
+
+/** Presentation only: never modify selection, delivered text, receipts, warnings or gates. */
+export function projectBootstrapPresentation(
+  payload: Record<string, unknown>,
+  diagnostics: readonly BootstrapDiagnosticSection[] = [],
+): Record<string, unknown> {
+  const result = { ...payload };
+  if (!diagnostics.includes("guide-search")) {
+    const guide = asRecord(payload.workflowGuideRecommendation);
+    if (guide) {
+      const coverage = asRecord(guide.existingSkillCoverage);
+      const pattern = asRecord(guide.reusablePattern);
+      result.workflowGuideRecommendation = {
+        recommendation: guide.recommendation ?? null,
+        ...(Array.isArray(guide.guideWarnings) && guide.guideWarnings.length ? { guideWarnings: guide.guideWarnings } : {}),
+        ...(Array.isArray(guide.matches) && guide.matches.length ? { matches: guide.matches } : {}),
+        ...(pattern ? { reusablePattern: pattern.detected === false ? { detected: false } : pattern } : {}),
+        ...(coverage ? { existingSkillCoverage: coverage.covered === false && coverage.warningCount === 0
+          ? { covered: false } : coverage } : {}),
+      };
+    }
+  }
+  if (!diagnostics.includes("skill-accounting")) {
+    const summary = asRecord(payload.contextAssembly);
+    const rows = Array.isArray(summary?.skills) ? summary.skills : [];
+    if (Array.isArray(payload.loaded) && rows.length) {
+      result.loaded = payload.loaded.map((value) => {
+        const item = asRecord(value);
+        const identity = asRecord(item?.skill);
+        const accounting = asRecord(item?.contextAssembly);
+        if (!item || !identity || !accounting) return value;
+        const matches = rows.map(asRecord).filter(row => row && row.name === identity.name
+          && row.obligation === item.obligation && row.loaded === true);
+        if (matches.length !== 1) return value;
+        const shared = matches[0]!;
+        const projected = { ...accounting };
+        // Empty selected-module diagnostics add no evidence. Keep nonempty
+        // selections and every lifecycle/receipt field.
+        if (Array.isArray(projected.selectedModules) && projected.selectedModules.length === 0) {
+          delete projected.selectedModules;
+        }
+        for (const key of ["coreCharsLoaded", "moduleCharsLoaded", "totalCharsLoaded",
+          "retainedContextCharsSaved", "retainedUnits", "contextDeferred"]) {
+          if (Object.hasOwn(accounting, key) && Object.hasOwn(shared, key)
+            && JSON.stringify(accounting[key]) === JSON.stringify(shared[key])) delete projected[key];
+        }
+        return { ...item, contextAssembly: projected };
+      });
+    }
+  }
+  return result;
 }
 
 /** Add an exact serialized character count, including the responseChars field itself. */

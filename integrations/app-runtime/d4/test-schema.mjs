@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import {parseManifest,upgradeV1} from "./schema.mjs";
+const read=async p=>JSON.parse(await fs.readFile(new URL(p,import.meta.url),"utf8"));
+const sample=await read("./manifest.example.json"),old=await read("../manifest.example.json"),encode=v=>Buffer.from(JSON.stringify(v));
+assert.deepEqual(parseManifest(encode(sample)),sample);
+const upgraded=upgradeV1(old);assert.equal(upgraded.schema,"mauroprime-app-manifest-v2");assert.deepEqual(upgraded.apps[0].components.map(({id,...rest})=>rest),old.apps[0].components);
+function reject(change){const v=structuredClone(sample);change(v.apps[0],v);assert.throws(()=>parseManifest(encode(v)))}
+reject(a=>a.components.push(a.components[0]));
+reject(a=>a.components.push({id:"unsafe",kind:"html",title:"HTML",html:"<script>alert(1)</script>"}));
+reject(a=>a.components[2].points[0].value=1e13);
+reject(a=>a.components[2].points=Array(61).fill({label:"X",value:1}));
+reject(a=>a.components[4].rows[0].extra="unexpected");
+reject(a=>delete a.components[4].rows[0].duration);
+reject(a=>a.components[4].columns.push(a.components[4].columns[0]));
+reject(a=>a.components[3].items[0].state="running");
+reject((a,m)=>m.apps.push(a));
+reject(a=>a.components[4].rows=Array(101).fill(a.components[4].rows[0]));
+assert.throws(()=>parseManifest(Buffer.alloc(128*1024+1)));
+assert.throws(()=>parseManifest(Buffer.from([0xff,0xff])));
+console.log("PASS: 7 component kinds, v1 migration, strict bounded schemas, duplicate IDs, invalid table shapes, unsafe kind and invalid UTF-8 rejection");

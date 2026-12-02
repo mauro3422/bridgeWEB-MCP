@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";import path from "node:path";import os from "node:os";import {pathToFileURL} from "node:url";import {publish} from "./publish.mjs";import {auditHistory} from "./audit-history.mjs";
+const dist=path.resolve(process.argv[2]),imp=f=>import(pathToFileURL(path.join(dist,f)).href),schemas=await imp("app-runtime-recovery.js");
+const temp=await fs.mkdtemp(path.join(os.tmpdir(),"app-retention-")),asOf="2026-12-02T00:00:00.000Z";
+try{for(const version of ["v1","v2"]){
+ const {parseAppManifest:parse}=await imp(version==="v1"?"app-runtime.js":"app-runtime-v2.js");
+ const dir=path.join(temp,version),filename=path.join(dir,"manifest.json"),args={filename,parse,schemas,asOf},sample=JSON.parse(await fs.readFile(new URL(version==="v1"?"./manifest.example.json":"./d4/manifest.example.json",import.meta.url))),records=[];await fs.mkdir(dir);
+ let previous="absent";
+ for(let i=0;i<13;i++){const v=structuredClone(sample);v.apps[0].components[0].value="version-"+i;const r=await publish({filename,parse,expected:previous,candidate:Buffer.from(JSON.stringify(v))});previous=r.revision;const when=new Date(Date.UTC(2026,0,i+1)).toISOString();const receipt={...r,createdAt:when,verifiedAt:when};const {state,verifiedAt,...intent}=receipt;await fs.writeFile(path.join(dir,"journal",r.id+".receipt.json"),JSON.stringify(receipt));await fs.writeFile(path.join(dir,"journal",r.id+".intent.json"),JSON.stringify(intent));records.push(receipt)}
+ const plan=await auditHistory(args);assert.equal(plan.blocked,false);assert.equal(plan.counts.complete,13);assert.equal(plan.counts.retained,10);assert.equal(plan.candidates.length,8);assert.equal(plan.candidates.filter(x=>x.file.startsWith("history/")).length,2);assert.equal(plan.active,previous);assert.equal(plan.writes,false);assert.equal((await auditHistory(args)).planSha256,plan.planSha256);
+ assert.ok(!plan.candidates.some(x=>x.file.includes(records[2].revision)));assert.ok(!plan.candidates.some(x=>x.file.includes(previous)));
+ const pending=records[0],receiptPath=path.join(dir,"journal",pending.id+".receipt.json"),receipt=await fs.readFile(receiptPath);await fs.unlink(receiptPath);let blocked=await auditHistory(args);assert.equal(blocked.blocked,true);assert.deepEqual(blocked.pending,[pending.id]);assert.equal(blocked.candidates.length,0);await fs.writeFile(receiptPath,receipt);
+ const lock=path.join(dir,"publish.lock");await fs.writeFile(lock,"held");blocked=await auditHistory(args);assert.equal(blocked.blocked,true);assert.ok(blocked.issues.some(i=>i.code==="publication-lock-present"));await fs.unlink(lock);
+ const unknown=path.join(dir,"history","unexpected.tmp");await fs.writeFile(unknown,"unknown");blocked=await auditHistory(args);assert.equal(blocked.blocked,true);assert.equal(blocked.candidates.length,0);await fs.unlink(unknown);
+ const hp=path.join(dir,"history",records[0].revision+".json"),original=await fs.readFile(hp);await fs.writeFile(hp,"invalid");blocked=await auditHistory(args);assert.equal(blocked.blocked,true);assert.ok(blocked.issues.some(i=>i.code==="integrity-or-read-error"));await fs.writeFile(hp,original);
+ const newer={...records[0],verifiedAt:"2026-11-30T00:00:00.000Z"};await fs.writeFile(receiptPath,JSON.stringify(newer));const revised=await auditHistory(args);assert.notEqual(revised.planSha256,plan.planSha256);assert.ok(!revised.candidates.some(x=>x.file.includes(newer.id)));
+ console.log("PASS "+version+": retention count/age, referenced history, stable plan hash, incomplete intent/lock/unknown/tamper fail-closed, changed evidence invalidates plan");
+}}finally{await fs.rm(temp,{recursive:true,force:true})}

@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {createCodexEvidence} from "./codex-scoped-evidence.mjs";
+import {recordCodexObservation,queryCodexObservations} from "./codex-observation-store.mjs";
+import {digest,fixtureDigest,validateCohort,compareCohortRows,queryCohort,retentionReview} from "./codex-observation-cohorts.mjs";
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"codex-cohorts-"));
+const paths={db:path.join(tmp,"obs.sqlite"),epoch:path.join(tmp,"epoch.json")};
+const epoch={epoch:"epoch-test",baselineAt:"2026-01-01T00:00:00.000Z"};
+const spec={arguments:{detailLimit:0},resultEquals:{"/ok":true}};
+const cohort={id:"pair-test",variant:"scoped",promptSha256:digest("fixture prompt"),fixtureSha256:digest("fixture"),specSha256:digest(JSON.stringify(spec)),cwdSha256:digest("fixture root"),cliVersion:"codex-cli 0.171.0",fullAccess:false,fixtureUnchanged:true,providers:["MSSR","bambu-studio"]};
+const requiredTool="bambu-studio/bambu_project_metadata_inspect";
+function makeReceipt(ok,input,cached,usage=true){
+ const e=createCodexEvidence({requiredTool,expectedCall:spec});
+ if(ok)e.push(Buffer.from(JSON.stringify({type:"item.completed",item:{type:"mcp_tool_call",server:"bambu-studio",tool:"bambu_project_metadata_inspect",status:"completed",arguments:spec.arguments,result:{structured_content:{ok:true}}}})+"\n"));
+ e.push(Buffer.from(JSON.stringify({type:"turn.completed",...(usage?{usage:{input_tokens:input,cached_input_tokens:cached,output_tokens:10}}:{})})+"\n"));
+ return e.finish({exitCode:0});
+}
+const start="2026-01-01T00:00:00.000Z",end="2026-01-01T00:01:00.000Z",now="2026-11-24T00:00:00.000Z";
+const base={profile:"bambu",traceId:"trace-fixture",epoch:epoch.epoch,startedAt:start};
+try{
+ const f=path.join(tmp,"fixture");fs.writeFileSync(f,"fixture");assert.equal(fixtureDigest(f),cohort.fixtureSha256);
+ assert.throws(()=>validateCohort({...cohort,providers:["MSSR","MSSR"]}));
+ assert.equal(queryCohort("pair-test",{paths}).status,"no-store");
+ assert.equal(retentionReview({paths,epoch,now}).status,"no-store");
+ recordCodexObservation({...base,runId:"run-scoped",cohort},makeReceipt(true,100,50),{paths,endedAt:end});
+ assert.equal(queryCohort("pair-test",{paths}).status,"incomplete");
+ const expanded={...cohort,variant:"expanded",providers:["MSSR","bambu-studio","blender-standalone"]};
+ recordCodexObservation({...base,runId:"run-expanded",cohort:expanded},makeReceipt(true,150,110),{paths,endedAt:end});
+ const q=queryCohort("pair-test",{paths});
+ assert.equal(q.status,"matched-descriptive");assert.equal(q.order,"overlap-or-unknown");assert.equal(q.deltaScopedMinusExpanded.inputTokens,-50);assert.equal(q.deltaScopedMinusExpanded.uncachedInputTokens,10);assert.equal(q.causalClaim,false);
+ assert(!JSON.stringify(q).includes("fixture prompt"));
+ const rows=[{...base,profile:"bambu",requiredTool,modelRequested:"gpt-6-luna",cohort,gatePassed:true,assertionGate:true,usageCoverage:true},{...base,profile:"bambu",requiredTool,modelRequested:"gpt-6-luna",cohort:expanded,gatePassed:true,assertionGate:true,usageCoverage:true}];
+ const sequential=[{...rows[0],startedAt:"2026-01-01T00:02:00.000Z",endedAt:"2026-01-01T00:03:00.000Z"},{...rows[1],startedAt:start,endedAt:end}];
+ assert.equal(compareCohortRows(sequential).order,"expanded-first");
+ assert.equal(compareCohortRows([{...sequential[0],startedAt:start,endedAt:end},{...sequential[1],startedAt:"2026-01-01T00:02:00.000Z",endedAt:"2026-01-01T00:03:00.000Z"}]).order,"scoped-first");
+ assert.equal(compareCohortRows([rows[0],{...rows[1],cohort:{...expanded,fixtureSha256:digest("different")}}]).status,"not-matched");
+ assert.equal(compareCohortRows([rows[0],{...rows[1],gatePassed:false}]).status,"quality-or-coverage-gate-failed");
+ assert.equal(compareCohortRows([rows[0],{...rows[1],cohort:{...expanded,fixtureUnchanged:false}}]).status,"quality-or-coverage-gate-failed");
+ assert.equal(compareCohortRows([rows[0],{...rows[1],usageCoverage:false}]).status,"quality-or-coverage-gate-failed");
+ assert.throws(()=>recordCodexObservation({...base,runId:"run-wrong",cohort:{...cohort,specSha256:digest("wrong")}},makeReceipt(true,100,50),{paths,endedAt:end}),/strict call spec/);
+ recordCodexObservation({...base,runId:"run-extra",cohort:expanded},makeReceipt(false,200,110),{paths,endedAt:end});
+ assert.equal(queryCohort("pair-test",{paths}).status,"ambiguous");
+ const p=retentionReview({paths,epoch,now,days:180});
+ assert.equal(p.rows,3);assert.equal(p.olderRows,3);assert.equal(p.olderInactiveRows,0);assert.equal(p.deletedRows,0);assert.equal(p.requiresReview,true);
+ const p2=retentionReview({paths,epoch:{epoch:"epoch-new"},now,days:180});assert.equal(p2.olderInactiveRows,3);
+ assert.equal(retentionReview({paths,epoch:null,now}).olderInactiveRows,null);
+ assert.equal(queryCodexObservations({paths,scope:"all",days:365,now}).totals.runs,3);
+ console.log("CODEX_OBSERVATION_COHORTS_PASS");
+}finally{fs.rmSync(tmp,{recursive:true,force:true})}

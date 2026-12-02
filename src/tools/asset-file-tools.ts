@@ -74,7 +74,7 @@ async function checkUrl(raw: string): Promise<CheckedUrl> {
   if (host === "localhost" || isIP(host)) throw new Error("[unsafe-url] IP literal / localhost refused");
   const names = (process.env.BRIDGE_ASSET_FILE_HOSTS || "files.oaiusercontent.com").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
   if (!names.some(n => host === n || (n.startsWith("*.") && host.endsWith(n.slice(1)))))
-    throw new Error("[unsafe-url] Download hostname not allowlisted; configure BRIDGE_ASSET_FILE_HOSTS deliberately");
+    throw new Error(`[unsafe-url] Download hostname not allowlisted: ${host.slice(0, 253)}; verify provider origin before configuring BRIDGE_ASSET_FILE_HOSTS`);
   const addresses = await dnsLookup(host, { all: true, verbatim: true });
   if (!addresses.length || addresses.some(x => localIp(x.address)))
     throw new Error("[unsafe-url] Private / invalid DNS answer");
@@ -108,6 +108,8 @@ function requestPinned(url: URL, addresses: LookupAddress[], signal: AbortSignal
 }
 function detectMime(h: Buffer): string {
   if (h.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return "image/png";
+  const gifSignature = h.subarray(0,6).toString("ascii");
+  if (gifSignature === "GIF87a" || gifSignature === "GIF89a") return "image/gif";
   if (h.length >= 3 && h[0] === 255 && h[1] === 216 && h[2] === 255) return "image/jpeg";
   if (h.subarray(0,4).toString("ascii") === "RIFF" && h.subarray(8,12).toString("ascii")==="WEBP") return "image/webp";
   if (h.subarray(0,4).toString("ascii") === "RIFF" && h.subarray(8,12).toString("ascii")==="WAVE") return "audio/wav";

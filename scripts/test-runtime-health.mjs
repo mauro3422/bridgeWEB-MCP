@@ -9,6 +9,63 @@ import {
   getRuntimeHealthReport,
 } from "../dist/runtime-health.js";
 import { parseTunnelMetricsSummary } from "../dist/tools/bridge-ops.js";
+import { collectHostResources, createHostResourceSampler, projectHostResources } from "../dist/host-resource-observation.js";
+import { renderDashboardHtml } from "../dist/dashboard.js";
+
+const fixtureHost = { observedAt: "2026-11-24T23:23:34.000Z", physicalTotalBytes: 16*1024**3, physicalFreeBytes: 2*1024**3, collectionMs: 12 };
+const row = {group:"edge",count:3,workingSetBytes:123,privateCommitBytes:456};
+const sample = projectHostResources({groups:[{...row,commandLine:"PRIVATE_CMD",pid:123}],commitPercent:79,pageReadsPerSec:0,secret:"PRIVATE_TOP"},fixtureHost);
+assert.equal(sample.status,"ready");
+assert.deepEqual(sample.groups,[row]);
+assert.equal(sample.pageReadsPerSec,0);
+assert.equal(sample.advisoryOnly,true);
+assert(!JSON.stringify(sample).includes("PRIVATE"));
+for(const groups of [[row,row],[{...row,count:0}],[{...row,group:"unknown"}],[{...row,workingSetBytes:-1}],[{...row,privateCommitBytes:null}],null]){
+ assert.equal(projectHostResources({groups},fixtureHost).status,"unavailable");
+}
+assert.equal(projectHostResources(null,fixtureHost,"unsupported").status,"unsupported");
+assert.equal(projectHostResources({groups:[row],commitPercent:null},fixtureHost).commitPercent,null);
+let clock=0,calls=0,release;
+const sampler=createHostResourceSampler(()=>{calls++;return new Promise(r=>release=r)},()=>clock);
+const first=sampler(),overlap=sampler();await Promise.resolve();assert.equal(calls,1);
+release(sample);assert.deepEqual(await first,await overlap);
+clock=299999;assert.equal(await sampler(),sample);assert.equal(calls,1);
+clock=300000;const later=sampler();await Promise.resolve();assert.equal(calls,2);
+const failure=projectHostResources(null,{...fixtureHost,observedAt:"2026-11-24T23:28:34.000Z"});
+release(failure);assert.equal(await later,failure);
+clock=300001;assert.equal(await sampler(),failure);assert.equal(calls,2);
+const html=renderDashboardHtml();
+for(const id of ["mssr-resource-free","mssr-resource-pressure","mssr-resource-edge","mssr-resource-desktop","mssr-resource-bridge","mssr-resource-detail"])assert(html.includes('id="'+id+'"'));
+assert(html.includes("renderHostResources(latest && latest.resources)"));
+assert(html.includes("commit privado no equivale a RAM residente"));
+assert(html.includes('id="mssr-resource-trend"'));
+assert(html.includes('id="mssr-resource-trend-summary"'));
+const {runInNewContext} = await import("node:vm");
+const {dashboardScript} = await import("../dist/dashboard/script.js");
+const trendStart = dashboardScript.indexOf("function hostResourceTrend(snapshots)");
+const trendEnd = dashboardScript.indexOf("function renderRuntimeHealth(report)",trendStart);
+assert(trendStart>=0 && trendEnd>trendStart);
+const target={innerHTML:""}, texts={};
+const ctx={byId:id=>id==="mssr-resource-trend"?target:null,setText:(id,text)=>texts[id]=text,num:String,dateTime:String,esc:s=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")};
+runInNewContext(dashboardScript.slice(trendStart,trendEnd),ctx);
+const at=(minutes,status="ready",groups=[row])=>({resources:{...sample,observedAt:new Date(Date.parse(fixtureHost.observedAt)+minutes*60000).toISOString(),status,groups}});
+const history=[at(0),at(0),at(5),at(10,"unavailable"),at(15),at(30),at(35,"ready",[]),{},{resources:{...sample,observedAt:"invalid"}}];
+const points=ctx.hostResourceTrend(history);
+assert.equal(points.length,6);
+assert.equal(points[2].edge,null);
+assert.equal(points[5].edge,null);
+assert.equal(points[2].free,2);
+assert.deepEqual(Array.from(ctx.hostResourceTrendSegments(points,"edge"),x=>x.length),[2,1,1]);
+assert.deepEqual(Array.from(ctx.hostResourceTrendSegments(points,"free"),x=>x.length),[4,2]);
+ctx.renderHostResourceTrend({snapshots:history});
+assert(target.innerHTML.includes("<svg"));
+assert(target.innerHTML.includes("RAM física libre"));
+assert(texts["mssr-resource-trend-summary"].includes("6 muestras distintas"));
+assert(!/NaN|Infinity|undefined/.test(target.innerHTML));
+ctx.renderHostResourceTrend({snapshots:[]});
+assert.equal(target.innerHTML,"");
+
+
 
 const tunnelMetrics = parseTunnelMetricsSummary(`
 process_start_time_seconds 123
@@ -109,7 +166,13 @@ try {
     tunnel: { healthzOk: true, readyzOk: true },
     restart: { pending: false, requestId: "request-metadata", lastAckId: "ack-metadata", lastAckAction: "restart-http" },
   });
+  const legacyReport = await getRuntimeHealthReport();
+  assert.equal(legacyReport.latest.resources,undefined);
+  await captureRuntimeHealth({...healthyObservation,resources:sample});
   const report = await getRuntimeHealthReport();
+  assert.equal(report.snapshots.length,2);
+  assert.deepEqual(report.latest.resources,sample);
+  assert.equal(report.latest.projection.level,"ok");
   assert.equal(report.version, 1);
   assert.equal(report.policy.metadataOnly, true);
   assert.equal(report.policy.transportObservation, "external-only");

@@ -17,6 +17,7 @@ for (const name of names) {
 assert.ok(registry.riskSummary.readOnly.includes("bambu_mcp_status"));
 assert.ok(registry.riskSummary.readOnly.includes("bambu_mcp_tool_list"));
 assert.ok(registry.riskSummary.destructive.includes("bambu_mcp_tool_call"), "generic remote dispatch must be conservatively classified");
+assert.ok(catalog.find((tool) => tool.name === "bambu_mcp_tool_call").inputSchema.properties.traceId, "proxy must accept explicit host trace correlation");
 assert.ok(registry.riskSummary.destructive.includes("bambu_mcp_reconnect"), "provider lifecycle control must be conservatively classified");
 for (const oldTool of ["bambu_project_inspect", "bambu_slice_headless_save", "bambu_history_start", "bambu_device_status"]) {
   assert.equal(registry.has(oldTool), false, `${oldTool} must remain owned by the provider, not Bridge`);
@@ -44,20 +45,26 @@ for line in __import__("sys").stdin:
     elif method=="tools/call":
         params=request.get("params",{})
         if params.get("name")=="bambu_fixture_delay": time.sleep(0.25)
-        result={"content":[{"type":"text","text":"fixture"}],"structuredContent":{"ok":True,"version":VERSION,"name":params.get("name"),"arguments":params.get("arguments",{})}}
+        data={"ok":True,"version":VERSION,"name":params.get("name"),"arguments":params.get("arguments",{})}
+        if params.get("name")=="bambu_server_status":
+            activity_file=__import__('pathlib').Path(__file__).with_name('worker-state.json')
+            if activity_file.exists(): data['localBackgroundActivity']={'lanWorkers':json.loads(activity_file.read_text())}
+        result={"content":[{"type":"text","text":"fixture"}],"structuredContent":data}
     elif "id" in request: result={}
     else: continue
     if "id" in request: print(json.dumps({"jsonrpc":"2.0","id":request["id"],"result":result}),flush=True)
 `;
 const fixtureTool = (name) => ({ name, description: "Fixture provider tool", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: false, destructiveHint: false } });
-const v1Tools = [fixtureTool("bambu_fixture_old"), fixtureTool("bambu_fixture_delay")];
+const v1Tools = [fixtureTool("bambu_fixture_old"), fixtureTool("bambu_fixture_delay"), fixtureTool("bambu_print_lan_start"), fixtureTool("bambu_server_status")];
 const v2Tools = [...v1Tools, fixtureTool("bambu_fixture_new")];
+const workerState = path.join(root, "worker-state.json");
+await fs.writeFile(workerState, JSON.stringify({ status: "observed", activeCount: 0 }));
 await fs.writeFile(fakeProvider, providerSource("1", v1Tools));
 process.env.BRIDGE_BAMBU_MCP_SERVER_PATH = fakeProvider;
 try {
   const status = await registry.call("bambu_mcp_status", {});
   assert.equal(status.ok, true);
-  assert.equal(status.toolCount, 2);
+  assert.equal(status.toolCount, 4);
   assert.equal(status.providerVersion.version, "1");
   const listed = await registry.call("bambu_mcp_tool_list", {});
   assert.equal(listed.tools[0].name, "bambu_fixture_old");
@@ -66,6 +73,32 @@ try {
   const sameSource = await registry.call("bambu_mcp_reconnect", { confirmation: "RECONNECT_BAMBU_PROVIDER" });
   assert.equal(sameSource.refreshed, false, "unchanged source must be an idempotent no-op");
   assert.equal(sameSource.generation, status.generation);
+
+  // Force is not permission to interrupt background workers or unknown activity.
+  await fs.writeFile(workerState, JSON.stringify({ status: "observed", activeCount: 1 }));
+  await assert.rejects(() => registry.call("bambu_mcp_reconnect", { confirmation: "RECONNECT_BAMBU_PROVIDER", force: true }), /workers still active/);
+  assert.equal((await registry.call("bambu_mcp_status", {})).generation, status.generation);
+  await fs.writeFile(workerState, JSON.stringify({ status: "unknown", activeCount: null }));
+  await assert.rejects(() => registry.call("bambu_mcp_reconnect", { confirmation: "RECONNECT_BAMBU_PROVIDER", force: true }), /activity is unknown/);
+  await fs.rm(workerState);
+  await assert.rejects(() => registry.call("bambu_mcp_reconnect", { confirmation: "RECONNECT_BAMBU_PROVIDER", force: true }), /activity is unknown/);
+  assert.equal((await registry.call("bambu_mcp_status", {})).generation, status.generation);
+  await fs.writeFile(workerState, JSON.stringify({ status: "observed", activeCount: 0 }));
+
+  // A provider implementation module may change without any server.py change.
+  const modulePath = path.join(root, "bambu_fixture_impl.py");
+  await fs.writeFile(modulePath, "VALUE = 1\n");
+  const moduleAdded = await registry.call("bambu_mcp_status", {});
+  assert.equal(moduleAdded.sourceChanged, true, "new provider module must invalidate source fingerprint");
+  const moduleRefresh = await registry.call("bambu_mcp_reconnect", { confirmation: "RECONNECT_BAMBU_PROVIDER" });
+  assert.equal(moduleRefresh.refreshed, true);
+  assert.equal(moduleRefresh.catalogFingerprint, status.catalogFingerprint);
+  await fs.writeFile(modulePath, "VALUE = 2\n");
+  assert.equal((await registry.call("bambu_mcp_status", {})).sourceChanged, true, "implementation-only edit must invalidate source fingerprint");
+  await registry.call("bambu_mcp_reconnect", { confirmation: "RECONNECT_BAMBU_PROVIDER" });
+  await fs.rm(modulePath);
+  assert.equal((await registry.call("bambu_mcp_status", {})).sourceChanged, true, "removed module must invalidate source fingerprint");
+  await registry.call("bambu_mcp_reconnect", { confirmation: "RECONNECT_BAMBU_PROVIDER" });
 
   const longCall = registry.call("bambu_mcp_tool_call", {
     toolName: "bambu_fixture_delay", confirmToolName: "bambu_fixture_delay", arguments: { sequence: 1 },
@@ -77,16 +110,17 @@ try {
   assert.equal(drainedCall.version, "1", "in-flight call must finish against the old session");
   assert.equal(refreshed.refreshed, true);
   assert.equal(refreshed.providerVersion.version, "2");
-  assert.equal(refreshed.toolCount, 3);
+  assert.equal(refreshed.toolCount, 5);
   assert.deepEqual(refreshed.addedToolNames, ["bambu_fixture_new"]);
   assert.notEqual(refreshed.sourceFingerprint, status.sourceFingerprint);
 
   const refreshedList = await registry.call("bambu_mcp_tool_list", {});
   assert.ok(refreshedList.tools.some((tool) => tool.name === "bambu_fixture_new"));
   const forwarded = await registry.call("bambu_mcp_tool_call", {
-    toolName: "bambu_fixture_new", confirmToolName: "bambu_fixture_new", arguments: { marker: "new-provider" },
+    toolName: "bambu_fixture_new", confirmToolName: "bambu_fixture_new", traceId: "fixture-trace-001", arguments: { marker: "new-provider" },
   });
-  assert.deepEqual(forwarded, { ok: true, version: "2", name: "bambu_fixture_new", arguments: { marker: "new-provider" } });
+  assert.deepEqual(forwarded, { ok: true, version: "2", name: "bambu_fixture_new", arguments: { marker: "new-provider" } }, "host trace metadata must never reach provider arguments");
+  await assert.rejects(() => registry.call("bambu_mcp_tool_call", { toolName: "bambu_fixture_new", confirmToolName: "bambu_fixture_new", traceId: "bad" }), /invalid|regex/i);
   await assert.rejects(() => registry.call("bambu_mcp_tool_call", {
     toolName: "bambu_fixture_new", confirmToolName: "bambu_fixture_old", arguments: {},
   }), /must exactly match/);

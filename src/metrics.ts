@@ -47,6 +47,8 @@ export type ToolFrictionMetricRow = {
   observedAt: string;
   workflowKey?: string;
   traceId?: string;
+  /** Exact metric identity corroborated by a prior successful route. */
+  taskKey?: string;
 };
 
 export type ToolFrictionMetricSnapshot = {
@@ -440,7 +442,7 @@ export function beginToolMetric(tool: string, args: unknown, profile: BridgeMetr
     runtimeBootId: RUNTIME_BOOT_ID,
     traceId: typeof profile.traceId === "string" ? profile.traceId.slice(0, 128) : undefined,
     workflowKey: boundedProfileText(profile.workflowKey, "unscoped", 80),
-    taskKey: boundedProfileText(profile.taskKey, "unknown", 80),
+    taskKey: boundedProfileText(profile.taskKey, "unknown", 160),
     caller: boundedProfileText(profile.caller, "other", 80),
     model: normalizeModelIdentifier(profile.model),
     reasoningEffort: boundedProfileText(profile.reasoningEffort, "unknown", 20),
@@ -871,6 +873,42 @@ export function getToolAuditMetrics(days = 30, scope: BridgeMetricsScope = "acti
   return { enabled: metricsEnabled, sqliteAvailable: true, scope, days: boundedDays, since, rows: mapped };
 }
 
+// An explicit route and the exact metric key must agree. Legacy truncation,
+// session fallback, missing routes and conflicting identity stay unknown.
+function frictionTaskKey(value: unknown): string | undefined {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{1,159}$/.test(value)
+    && value !== "unknown" && !/REDACTED/i.test(value) ? value : undefined;
+}
+
+function corroboratedFrictionTasks(database: DatabaseSync, rows: readonly JsonRecord[]) {
+  const result = new Map<string, { key: string; firstSeen: string }>();
+  if (!database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mssr_events'").get()) return result;
+  const traceIds = [...new Set(rows.flatMap(row => typeof row.trace_id === "string" && frictionTaskKey(row.task_key)
+    ? [row.trace_id] : []))];
+  for (let offset = 0; offset < traceIds.length; offset += 200) {
+    const ids = traceIds.slice(offset, offset + 200);
+    const identities = database.prepare(`
+      SELECT trace_id, COUNT(DISTINCT task_key) AS identity_count,
+        MIN(task_key) AS task_key, MIN(occurred_at) AS first_seen
+      FROM (
+        SELECT trace_id, occurred_at,
+          CASE WHEN json_valid(details_json) THEN json_extract(details_json, '$.taskKey') END AS task_key
+        FROM mssr_events
+        WHERE event_type = 'route_planned' AND ok = 1 AND trace_id IN (${ids.map(() => "?").join(",")})
+      )
+      WHERE task_key IS NOT NULL
+      GROUP BY trace_id
+    `).all(...ids);
+    for (const row of identities) {
+      const key = frictionTaskKey(row.task_key);
+      if (row.identity_count === 1 && key && typeof row.trace_id === "string" && typeof row.first_seen === "string") {
+        result.set(row.trace_id, { key, firstSeen: row.first_seen });
+      }
+    }
+  }
+  return result;
+}
+
 export function getToolFrictionMetrics(
   days = 30,
   scope: BridgeMetricsScope = "active",
@@ -891,34 +929,39 @@ export function getToolFrictionMetrics(
     WITH projected_failures AS (
       SELECT tool AS tool_name, started_at AS observed_at,
         COALESCE(error, 'process-result:' || COALESCE(result_status, 'failed') || ':code=' || COALESCE(CAST(result_code AS TEXT), 'null')) AS failure_error,
-        workflow_key, trace_id
+        workflow_key, trace_id, task_key
       FROM tool_calls
       WHERE COALESCE(result_ok, ok) = 0 AND ${filter.where} AND started_at >= ?
       UNION ALL
       SELECT operation_subject AS tool_name, started_at AS observed_at,
         COALESCE(error, 'process-result:' || COALESCE(result_status, 'failed') || ':code=' || COALESCE(CAST(result_code AS TEXT), 'null')) AS failure_error,
-        workflow_key, trace_id
+        workflow_key, trace_id, task_key
       FROM tool_calls
       WHERE COALESCE(result_ok, ok) = 0 AND ${filter.where} AND started_at >= ?
         AND tool IN ('bridge_tool_query', 'bridge_tool_action')
         AND operation_subject IS NOT NULL AND operation_subject <> ''
     )
-    SELECT tool_name, observed_at, failure_error, workflow_key, trace_id
+    SELECT tool_name, observed_at, failure_error, workflow_key, trace_id, task_key
     FROM projected_failures
     ORDER BY observed_at DESC
     LIMIT ?
   `).all(...filter.params, since, ...filter.params, since, boundedRows);
 
+  const corroborated = corroboratedFrictionTasks(database, rows);
   const mapped: ToolFrictionMetricRow[] = rows.flatMap((row) => {
     const toolName = typeof row.tool_name === "string" ? row.tool_name.trim() : "";
     const error = typeof row.failure_error === "string" ? row.failure_error : "";
     const observedAt = typeof row.observed_at === "string" ? row.observed_at : "";
     if (!toolName || !error || !observedAt) return [];
+    const attestation = typeof row.trace_id === "string" ? corroborated.get(row.trace_id) : undefined;
+    const taskKey = attestation && attestation.key === row.task_key
+      && Date.parse(attestation.firstSeen) <= Date.parse(observedAt) ? attestation.key : undefined;
     return [{
       toolName,
       error,
       observedAt,
-      ...(typeof row.workflow_key === "string" && row.workflow_key ? { workflowKey: row.workflow_key } : {}),
+      ...(taskKey ? { taskKey } : {}),
+      ...(typeof row.workflow_key === "string" && row.workflow_key && !["unknown", "unscoped"].includes(row.workflow_key) ? { workflowKey: row.workflow_key } : {}),
       ...(typeof row.trace_id === "string" && row.trace_id ? { traceId: row.trace_id } : {}),
     }];
   });

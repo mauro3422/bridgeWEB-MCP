@@ -1,0 +1,40 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+import assert from "node:assert/strict";
+import {pathToFileURL} from "node:url";
+const dist=path.resolve(process.argv[2]||"dist"),folder=await fs.mkdtemp(path.resolve(".mssr/runtime/topology-bridge-"));
+process.env.BRIDGE_MCP_METRICS_DIR=path.join(folder,"data");
+const hash=b=>crypto.createHash("sha256").update(b).digest("hex");
+const {workspaceImport,workspaceOpen,workspaceDraft}=await import(pathToFileURL(path.join(dist,"geometry-lab/workspace.js")).href);
+const {workspaceTopologyPropose,workspaceTopologyOpen,workspaceAssemblyDraft,workspaceAssemblyOpen}=await import(pathToFileURL(path.join(dist,"geometry-lab/topology.js")).href);
+const src="D:/Dev/blender-mcp/.mssr/runtime/geometry-lab-b9-FieyjQ";
+const fixtures={};
+for(const n of ["CubeGrid","Sphere","Torus","CubeGrid-delete-face"]){const file=path.join(src,n+".json"),bytes=await fs.readFile(file),sha=hash(bytes);const m=await workspaceImport({snapshotPath:file,expectedSha256:sha});fixtures[n]=await workspaceOpen({snapshotId:m.snapshotId});}
+const cube=fixtures.CubeGrid,base={snapshotId:cube.snapshotId,revision:cube.revision,elementIds:["f:0"]};
+const ids=[];
+for(const op of [{operation:"delete-face"},{operation:"extrude-face",distance:.12},{operation:"subdivide-face"}]){
+ const p=await workspaceTopologyPropose({...base,...op});const a=await workspaceTopologyOpen({proposalId:p.proposalId});assert.equal(a.operation,op.operation);assert.equal(a.writes,false);assert.equal((await workspaceTopologyPropose({...base,...op})).proposalId,p.proposalId);
+ const file=path.join(folder,"data/geometry-lab/topology-proposals",p.proposalId+".json");assert.equal(hash(await fs.readFile(file)),p.proposalId);assert.equal(a.state,"PROPOSED");assert.equal(p.promoted,false);ids.push(p.proposalId);
+}
+await assert.rejects(workspaceTopologyPropose({...base,operation:"delete-face",revision:"0".repeat(64)}),/Stale/);
+await assert.rejects(workspaceTopologyPropose({...base,operation:"delete-face",elementIds:["f:99999"]}),/Unknown/);
+await assert.rejects(workspaceTopologyPropose({...base,operation:"delete-face",elementIds:["f:0","f:0"]}));
+await assert.rejects(workspaceTopologyPropose({...base,operation:"delete-face",moves:[]}));
+await assert.rejects(workspaceTopologyPropose({...base,operation:"merge-vertices"}));
+await assert.rejects(workspaceTopologyPropose({...base,operation:"extrude-face",distance:0}));
+const hole=fixtures["CubeGrid-delete-face"];await assert.rejects(workspaceTopologyPropose({snapshotId:hole.snapshotId,revision:hole.revision,elementIds:[hole.faces[0].id],operation:"delete-face"}),/Protected/);
+await assert.rejects(workspaceTopologyOpen({proposalId:"../private"}));
+await assert.rejects(workspaceDraft({...base,moves:[{id:"v:0",xyz:[0,0,0]}],operation:"delete-face"}));
+const matrix=x=>[[1,0,0,x],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+const component=(name,fixture,x)=>({componentId:name,snapshotId:fixture.snapshotId,revision:fixture.revision,transform:matrix(x)});
+const c=[component("cube",cube,0),component("sphere",fixtures.Sphere,3),component("torus",fixtures.Torus,6)],a=await workspaceAssemblyDraft({name:"Assembly fixture",components:c});
+assert.equal(a.components.length,3);assert.equal(a.components[1].transform[0][3],3);assert.equal((await workspaceAssemblyDraft({name:"Assembly fixture",components:c.slice().reverse()})).assemblyId,a.assemblyId);assert.equal((await workspaceAssemblyOpen({assemblyId:a.assemblyId})).writes,false);
+const updated=await workspaceAssemblyDraft({name:a.name,parentAssemblyId:a.assemblyId,components:[c[0],{...c[1],transform:matrix(4)},c[2]]});assert.notEqual(updated.assemblyId,a.assemblyId);assert.equal(updated.components[1].snapshotId,c[1].snapshotId);assert.equal((await workspaceAssemblyOpen({assemblyId:a.assemblyId})).components[1].transform[0][3],3);
+await assert.rejects(workspaceAssemblyDraft({name:a.name,components:[c[0],c[0]]}),/Duplicate/);
+await assert.rejects(workspaceAssemblyDraft({name:a.name,components:[{...c[0],revision:"0".repeat(64)}]}),/Stale/);
+await assert.rejects(workspaceAssemblyDraft({name:a.name,components:[{...c[0],transform:[[0,0,0,0],...matrix(0).slice(1)]}]}),/Singular/);
+await assert.rejects(workspaceAssemblyDraft({name:a.name,components:[{...c[0],transform:[...matrix(0).slice(0,3),[0,0,0,0]]}]}),/affine/);
+await assert.rejects(workspaceAssemblyDraft({name:a.name,parentAssemblyId:"0".repeat(64),components:c}));
+await assert.rejects(workspaceAssemblyOpen({assemblyId:"../private"}));
+console.log(JSON.stringify({ok:true,folder,proposalIds:ids,assemblyId:a.assemblyId,childAssemblyId:updated.assemblyId,negativeCases:15,promoted:false,originalSceneModified:false}));

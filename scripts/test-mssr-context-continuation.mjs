@@ -122,7 +122,12 @@ function assertBounded(response, label) {
   assert.equal(response.contextAssembly.maxContextChars, budget, `${label} must retain the request context budget`);
   assert.equal(typeof response.contextAssembly.deliveredChars, "number", `${label} must report delivered chars`);
   assert.ok(response.contextAssembly.deliveredChars <= budget, `${label} delivered context exceeds the requested budget`);
-  assert.equal(typeof response.responseChars, "number", `${label} must report its complete response size`);
+  assert.equal(typeof response.responseChars, "number", `${label} must report its base response size`);
+  const { __bridgeNotices, ...publicPayload } = response;
+  const wireText = responseHelpers.serializeSkillContextPayload(publicPayload);
+  assert.equal(response.responseChars, wireText.length, `${label}: measured base size must match the shared serializer`);
+  assert.equal(wireText, JSON.stringify(publicPayload), `${label}: compact payload must not contain formatting whitespace`);
+  assert.deepEqual(JSON.parse(wireText), JSON.parse(JSON.stringify(publicPayload, null, 2)), "serialization must preserve JSON semantics");
   assert.ok(response.responseChars <= budget, `${label} response exceeds the requested budget`);
 }
 
@@ -247,6 +252,28 @@ try {
   assertComplete(completeInOne, "fit-in-one response");
   assert.deepEqual(loadedNames(completeInOne).sort(), expectedSkillNames, "a fitting selection must deliver each selected skill without a cursor");
   assert.equal(completeInOne.contextAssembly.selectedChars, expectedSelectedChars, "fit-in-one accounting must include required and accepted context bytes");
+
+  assert.equal(completeInOne.bridgeTiming, undefined, "timing is opt-in in compact responses");
+  const withDiagnostics = await bootstrap({ ...bootstrapInput, skillDecisions, maxContextChars: 50_000, maxEnvelopeChars: 60_000, diagnosticSections: ["timing", "guide-search", "skill-accounting"] });
+  assertComplete(withDiagnostics, "diagnostic fit-in-one response");
+  assert.ok(withDiagnostics.bridgeTiming, "timing flag restores diagnostics");
+  assert.deepEqual(withDiagnostics.loaded.map(x => [x.skill, x.content]), completeInOne.loaded.map(x => [x.skill, x.content]), "presentation must preserve exact delivered text");
+  assert.deepEqual(withDiagnostics.contextAssembly.units, completeInOne.contextAssembly.units, "presentation must preserve exact retention receipts");
+  assert.deepEqual(withDiagnostics.contextAssembly.skills, completeInOne.contextAssembly.skills, "presentation must preserve authoritative skill accounting");
+  assert.ok(withDiagnostics.responseChars > completeInOne.responseChars, "opt-in diagnostics must actually add size");
+  assert.ok(withDiagnostics.loaded.some(x => Object.hasOwn(x.contextAssembly, "totalCharsLoaded")), "full per-skill accounting is opt-in");
+  assert.ok(completeInOne.loaded.every(x => !Object.hasOwn(x.contextAssembly, "totalCharsLoaded")), "identical repeated accounting is omitted in the default projection");
+  const { __bridgeNotices: compactNotices, ...compactPublic } = completeInOne;
+  const prettyChars = JSON.stringify(compactPublic, null, 2).length;
+  assert.ok(prettyChars > completeInOne.responseChars, "unindented JSON must remove formatting overhead");
+  assert.equal(responseHelpers.serializeSkillContextPayload({ responseMode: "debug", data: { zero: 0, empty: [], no: false } }), JSON.stringify({ responseMode: "debug", data: { zero: 0, empty: [], no: false } }, null, 2));
+  const emptyModules = completeInOne.loaded.filter(x => !Object.hasOwn(x.contextAssembly, "selectedModules"));
+  assert.ok(emptyModules.length > 0, "empty selected module diagnostics should be omitted");
+  for (const item of emptyModules) {
+    const original = withDiagnostics.loaded.find(x => x.skill.name === item.skill.name && x.skill.source === item.skill.source);
+    assert.deepEqual(original?.contextAssembly.selectedModules, [], "only empty module lists may be omitted");
+  }
+  console.log(JSON.stringify({ compactChars: completeInOne.responseChars, diagnosticChars: withDiagnostics.responseChars, deliveredChars: completeInOne.contextAssembly.deliveredChars, savedChars: withDiagnostics.responseChars - completeInOne.responseChars, prettyChars, indentationCharsSaved: prettyChars - completeInOne.responseChars, emptyModuleListsOmitted: emptyModules.length }));
 
   const retainedContextObligations = completeInOne.contextAssembly.units.map(({ id, fingerprint }) => ({ id, fingerprint }));
   assert.equal(retainedContextObligations.length, expectedRequiredUnitIds.length + expectedSkillNames.length - 1, "fit-in-one response must expose one stable receipt per selected unit");

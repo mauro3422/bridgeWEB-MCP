@@ -195,6 +195,7 @@ trace = evidence({ traceId: first.traceId, limit: 200 });
 assert.equal(trace.workingMemory, null, "working memory must be purged after outcome");
 assert.equal(trace.lifecycle.status, "closed-partial");
 assert.ok(trace.learningDigest, "trace evidence must expose the durable learning digest");
+assert.equal(Object.hasOwn(trace.learningDigest.outcome, "userCorrections"), false, "Unknown correction evidence must remain absent in the durable digest.");
 const retainedOverflowSelections = trace.learningDigest.contextSelections.filter((selection) => selection.owner === "digest-overflow-fixture");
 assert.equal(retainedOverflowSelections.length, 102, "outcome digest must persist every one of 102 distinct project-context selections");
 assert.deepEqual(retainedOverflowSelections.map((selection) => selection.module), overflowSelections.map((selection) => selection.id));

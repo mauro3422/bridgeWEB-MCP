@@ -1,0 +1,173 @@
+{
+  "schema": "mauroprime-form-catalog-v1",
+  "forms": [
+    {
+      "schema": "mauroprime-form-v1",
+      "appId": "auro3d-demo",
+      "formId": "print-quote",
+      "title": "Presupuesto de impresión (demo)",
+      "submitLabel": "Enviar parámetros",
+      "fields": [
+        {
+          "id": "product",
+          "kind": "text",
+          "label": "Producto",
+          "initial": "",
+          "maxLength": 80,
+          "required": true
+        },
+        {
+          "id": "mass",
+          "kind": "number",
+          "label": "Peso estimado (g)",
+          "initial": 120,
+          "min": 1,
+          "max": 3000,
+          "step": 1
+        },
+        {
+          "id": "quantity",
+          "kind": "number",
+          "label": "Cantidad",
+          "initial": 1,
+          "min": 1,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "id": "material",
+          "kind": "select",
+          "label": "Material",
+          "initial": "pla",
+          "options": [
+            {
+              "value": "pla",
+              "label": "PLA"
+            },
+            {
+              "value": "petg",
+              "label": "PETG"
+            }
+          ]
+        },
+        {
+          "id": "margin",
+          "kind": "slider",
+          "label": "Margen de ejemplo (%)",
+          "initial": 30,
+          "min": 0,
+          "max": 80,
+          "step": 5
+        },
+        {
+          "id": "preview",
+          "kind": "checkbox",
+          "label": "Solo propuesta",
+          "initial": true
+        }
+      ]
+    },
+    {
+      "schema": "mauroprime-form-v1",
+      "appId": "blender-demo",
+      "formId": "bevel",
+      "title": "Parámetros de bisel (demo)",
+      "submitLabel": "Revisar bisel",
+      "fields": [
+        {
+          "id": "object",
+          "kind": "text",
+          "label": "Objeto de ejemplo",
+          "initial": "Cube",
+          "maxLength": 80,
+          "required": true
+        },
+        {
+          "id": "width",
+          "kind": "number",
+          "label": "Ancho (mm)",
+          "initial": 1,
+          "min": 0,
+          "max": 10,
+          "step": 0.1
+        },
+        {
+          "id": "segments",
+          "kind": "number",
+          "label": "Segmentos",
+          "initial": 3,
+          "min": 1,
+          "max": 16,
+          "step": 1
+        },
+        {
+          "id": "smooth",
+          "kind": "checkbox",
+          "label": "Suavizado",
+          "initial": true
+        }
+      ]
+    },
+    {
+      "schema": "mauroprime-form-v1",
+      "appId": "neural-lab-demo",
+      "formId": "experiment",
+      "title": "Parámetros de experimento (demo)",
+      "submitLabel": "Enviar configuración",
+      "fields": [
+        {
+          "id": "name",
+          "kind": "text",
+          "label": "Identificador",
+          "initial": "experiment-demo",
+          "maxLength": 80,
+          "required": true
+        },
+        {
+          "id": "rank",
+          "kind": "select",
+          "label": "Rango",
+          "initial": "8",
+          "options": [
+            {
+              "value": "4",
+              "label": "4"
+            },
+            {
+              "value": "8",
+              "label": "8"
+            },
+            {
+              "value": "16",
+              "label": "16"
+            }
+          ]
+        },
+        {
+          "id": "samples",
+          "kind": "number",
+          "label": "Muestras",
+          "initial": 40,
+          "min": 10,
+          "max": 1000,
+          "step": 10
+        },
+        {
+          "id": "strength",
+          "kind": "slider",
+          "label": "Intensidad",
+          "initial": 0.5,
+          "min": 0,
+          "max": 1,
+          "step": 0.05
+        },
+        {
+          "id": "dry-run",
+          "kind": "checkbox",
+          "label": "Simulación",
+          "initial": true
+        }
+      ]
+    }
+  ]
+}

@@ -21,9 +21,31 @@ const savedPath = (requested: string, extension: string) => {
   return output;
 };
 
+const auditInput = z.object({
+  expectedBlendFile: z.string().min(1),
+  meshName: z.string().min(1).max(180),
+  evaluateModifiers: z.boolean().optional(),
+  maxSamples: z.number().int().min(0).max(100).optional(),
+  detailLimit: z.number().int().min(0).max(1000).optional(),
+  timeoutMs: z.number().int().min(1000).max(600000).optional(),
+}).strict();
+
 export const blenderStandaloneProxyToolModule: BridgeToolModule = {
   name: "blender-standalone-mcp-proxy",
   tools: [
+    {
+      name: "blender_mesh_topology_audit",
+      description: "Audit the exact named mesh in a saved .blend offline. Returns topology and SHA-256 evidence inline.",
+      inputSchema: { type: "object", properties: {
+        expectedBlendFile: { type: "string", minLength: 1 },
+        meshName: { type: "string", minLength: 1, maxLength: 180 },
+        evaluateModifiers: { type: "boolean", default: true },
+        maxSamples: { type: "integer", minimum: 0, maximum: 100, default: 20 },
+        detailLimit: { type: "integer", minimum: 0, maximum: 1000 },
+        timeoutMs: { type: "integer", minimum: 1000, maximum: 600000, default: 120000 }
+      }, required: ["expectedBlendFile", "meshName"], additionalProperties: false },
+      annotations: { readOnlyHint: true, destructiveHint: false }
+    },
     {
       name: "blender_viewport_capture",
       description: "Use the standalone Blender MCP to capture a Blender-rendered viewport PNG without focusing the OS window. Verifies exact live scene/workspace and optional .blend, frame and active object. This renders through Blender itself; it is NOT a screen copy. Does not promise zero Blender render-side activity; use a test scene first.",
@@ -55,6 +77,25 @@ export const blenderStandaloneProxyToolModule: BridgeToolModule = {
     }
   ],
   handlers: {
+    blender_mesh_topology_audit: async (raw) => {
+      const input = auditInput.parse(raw);
+      if (!path.isAbsolute(input.expectedBlendFile) || path.extname(input.expectedBlendFile).toLowerCase() !== ".blend") {
+        throw new Error("Expected an absolute .blend file path");
+      }
+      const expectedBlendFile = resolveToolPath(input.expectedBlendFile, { access: "read" });
+      const tool = await standaloneTool("mesh-topology-audit", "blenderMeshTopologyAuditTool");
+      const receipt = await tool.handler({ ...input, expectedBlendFile });
+      z.object({
+        sourceBlendFile: z.literal(expectedBlendFile),
+        sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+        interactiveBlenderTouched: z.literal(false),
+        originalSceneModified: z.literal(false),
+        mode: z.literal("headless-offline"),
+        outputPath: z.null(),
+        diagnosis: z.object({ mesh_name: z.literal(input.meshName) }),
+      }).parse(receipt);
+      return receipt;
+    },
     blender_viewport_capture: async (raw) => {
       const input = z.object({
         expectedBlendFile: z.string().min(1).optional(),

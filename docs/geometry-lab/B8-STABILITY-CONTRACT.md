@@ -1,0 +1,20 @@
+# Geometry Workspace B8 — stable interaction contract
+Accepted by the user in ChatGPT on 2026-12-02. Owner: bridge-mcp Geometry Workspace UI; Blender MCP owns actual mesh validation/application. Stable reference: docs/geometry-lab/B8/manifest.json (SHA256 a5271db1be2277f363e494b9b691aeedcac18b8138ddba892e08bc818deb84a3); do not overwrite B8. New behavior gets a new version and baseline.
+
+## Modules and ownership
+- viewer.ts assembles inline HTML, owns shared browser state, host handshake, display modes, geometry projection/render, draft/message RPC.
+- viewer-styles.ts: visual styles and responsive chrome.
+- viewer-selection.ts: selection state operations, actual element IDs, point/rectangle hit tests.
+- viewer-transform.ts: G/R/S modal lifecycle, transform algebra, keyboard dispatch, confirm/cancel.
+- viewer-pointer-menu.ts: pointer gestures, precision increments, contextual menu, topology request.
+These are source fragments assembled into a single self-contained MCP Apps resource, not separate network-loaded scripts or independently stateful libraries. All share one browser lexical scope; do not introduce duplicate modal/selection state. Cross-app extraction into a typed controller is a separate change, not required for B8 freeze.
+
+## Behavior invariants
+- Tab toggles object/edit when focused in viewer, including tool buttons; normal text-input navigation and Shift+Tab preserved. Mode visible. 1/2/3 choose actual vertex/edge/face IDs in edit mode; visibility independent; hidden active selection cleared. Shift toggles selection. Box selects elements with all projected vertices inside the rectangle; not occlusion-aware. Ordinary click/drag never mutates XYZ; middle drag orbits.
+- G/R/S require edit mode and a nonempty selection without protected vertices. Original centroid is pivot, original coordinate array is preview source. Local axes, camera-space free move, view-normal free rotation, uniform free scale; numeric delta/degree/factor. Shift scales incremental mouse displacement, angle and log-scale by .1, no discontinuity; typed numeric entry not scaled. Axis guide and HUD only during modal. Enter/left click commits local state, one undo checkpoint if changed; Escape/right click/blur cancel; Ctrl+Z undoes or cancels preview. Zero scale/non-finite preview rejected. Existing restrictions apply; no source modification.
+- Draft only explicit Save, snapshot/revision and exact IDs, coordinate moves only, locked vertices cannot change. UI local draft fallback is not persisted or applied. Contextual messages carry selected elements, not approval to mutate the owner. X/right-click opens menu and sends TOPOLOGY_REQUEST_ONLY; no direct deletion, topology draft, or Blender apply. Future topology contract must be versioned and independently validated. See GEOMETRY-TRANSACTION-CONTRACT.md.
+- Primary resource v2.html and legacy v1.html serve same current HTML. No image-generation dependency, no external script fetch. Host cached resource may require reconnect. Browser simulation cannot prove every host event path; human B8 acceptance confirms visible experience, not every possible edge case.
+
+## Stability gate
+Run from repository root: node scripts/test-geometry-workspace-stable.mjs
+Requires installed Node/TypeScript, Edge and Blender owner compiled snapshot tool; uses existing live dist only as read-only dependency baseline. Compiles source to isolated runtime folder, overlays only viewer and four source-fragment outputs in a separate copy, checks immutable manifest and exact B8 HTML, standalone VM transform/selection assertions, real headless Blender snapshot/draft positives and negatives, actual Edge B3–B8 interaction regression and dual-era MCP resource/tool smoke with isolated data and ports. No live dist write or restart. Artifacts/receipts retained under .mssr/runtime. Exit 0 is the required result; never infer pass from a progressing job. Full repository release suite and formal publication remain separate. For future feature versions preserve original B8 manifest and replace the exact-HTML comparison with an explicitly approved new baseline, not a silent rebaseline.

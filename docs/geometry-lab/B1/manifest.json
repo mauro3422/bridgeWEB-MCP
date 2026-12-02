@@ -1,0 +1,48 @@
+{
+  "schema": "geometry-lab-baseline-v1",
+  "baseline": "B1",
+  "status": "frozen-reference",
+  "approvedByUser": true,
+  "createdAt": "2026-12-02T01:50:55.977Z",
+  "resourceUri": "ui://mauroprime/geometry-viewport/v1.html",
+  "runtimeBootId": "1e3eb00f-e3d1-415f-8adf-7329fc926728",
+  "traceId": "mssr-20261202014901-6ed23381-e1a",
+  "files": [
+    {
+      "name": "chat-preview.html",
+      "bytes": 5018,
+      "sha256": "f38b73d273f515bcfa790de3874f1dcd987a29deba577b10db780fdefe67b044"
+    },
+    {
+      "name": "chat-preview.png",
+      "bytes": 34106,
+      "sha256": "67789ebba5012fa1b1c3f1e45fd8df23d7d06909a0b88d05326b0a184892d2a0",
+      "width": 960,
+      "height": 540
+    },
+    {
+      "name": "geometry-patch-resource.ts.snapshot",
+      "bytes": 14656,
+      "sha256": "f5a2d8c6050099a6424cb058fc8320d48fce7e0d8e80237e98284f71b8034cfc"
+    },
+    {
+      "name": "geometry-viewport-resource.ts.snapshot",
+      "bytes": 7483,
+      "sha256": "16f2bfe0d7cf0f98ed3a013650540ea6f3f05b483207b44d79cc3f243981c1c2"
+    },
+    {
+      "name": "viewport.mcp.html",
+      "bytes": 16388,
+      "sha256": "525af9a550f86605b244173e9d6b1bf96f632eb34b5c9ae2db83b47c7b0bb287"
+    }
+  ],
+  "contract": "../GEOMETRY-TRANSACTION-CONTRACT.md",
+  "contractSha256": "1ceac492a8f4c35258dee51ba3843b77c043707c158f859795e61b29f1837da2",
+  "evidence": {
+    "chatDemoUserVertexEdit": false,
+    "edgeFixtureVertexEdit": true,
+    "prior2dUserRoundtrip": true,
+    "actualHost3dRoundtrip": "pending"
+  },
+  "policy": "Preserve these bytes. Future revisions are additive and compared against this reference."
+}

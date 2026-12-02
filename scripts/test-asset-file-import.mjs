@@ -19,7 +19,9 @@ assert.equal(schema.annotations?.openWorldHint,true);
 const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl8bQAAAABJRU5ErkJggg==","base64");
 const wav=Buffer.from("RIFFabcdWAVEfmt sample wav","ascii");
 const mp4=Buffer.from([0,0,0,24,...Buffer.from("ftypmp42x"),0,0,0,0,1,2,3,4,5,6]);
-const body={"/img":png,"/audio":wav,"/video":mp4};
+const gif89=Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7","base64");
+const gif87=Buffer.concat([Buffer.from("GIF87a"),gif89.subarray(6)]);
+const body={"/img":png,"/audio":wav,"/video":mp4,"/gif89":gif89,"/gif87":gif87};
 let requestCount=0;
 const observedHosts=[];
 const observedAcceptEncodings=[];
@@ -46,6 +48,16 @@ try {
  assert.equal(done.count,3);assert.equal(done.transport,"chatgpt-authorized-file-parameter");
  descriptors.forEach(([,n,,b])=>assert.deepEqual(fs.readFileSync(path.join(sandbox,n)),b));
  assert.equal(JSON.parse(fs.readFileSync(manifestPath,"utf8")).items.length,3);
+ for(const [route,bytes,mime] of [["/gif89",gif89,"image/gif"],["/gif87",gif87,"application/octet-stream"]]){
+  const outputPath=path.join(sandbox,route.slice(1)+".gif");
+  const result=await reg.call("asset_import_files",{files:[{download_url:base+route,file_id:route,mime_type:mime}],targets:[{outputPath,expectedSha256:sha(bytes),expectedBytes:bytes.length}]});
+  assert.equal(result.saved[0].mime,"image/gif");assert.deepEqual(fs.readFileSync(outputPath),bytes);
+ }
+ await assert.rejects(reg.call("asset_import_files",{files:[{download_url:base+"/gif89",file_id:"wrong-mime",mime_type:"image/png"}],targets:[{outputPath:path.join(sandbox,"wrong.gif")}]}),/Declared MIME differs/);
+ assert(!fs.existsSync(path.join(sandbox,"wrong.gif")));
+ const beforeUnknownHost=requestCount;
+ await assert.rejects(reg.call("asset_import_files",{files:[{download_url:"https://files.oaiusercontent.com.attacker.invalid/file?token=PRIVATE_TEST",file_id:"unknown-host"}],targets:[{outputPath:path.join(sandbox,"unknown.gif")}]}),e=>e.message.includes("files.oaiusercontent.com.attacker.invalid")&&!e.message.includes("PRIVATE_TEST")&&!e.message.includes("/file?"));
+ assert.equal(requestCount,beforeUnknownHost);
  const pinnedTarget=path.join(sandbox,"pinned-dns.png");
  await reg.call("asset_import_files",{files:[{...files[0],download_url:pinnedBase+"/img"}],targets:[{outputPath:pinnedTarget,expectedSha256:sha(png)}]});
  assert.deepEqual(fs.readFileSync(pinnedTarget),png,"request must use the previously validated address even when the hostname has no DNS record");
@@ -75,5 +87,5 @@ try {
  await assert.rejects(reg.call("asset_import_files",{files:[{...files[0],download_url:"http://169.254.169.254/"}],targets:[{outputPath:path.join(sandbox,"ssrf.png")}]}),/unsafe-url/);
  await assert.rejects(reg.call("asset_import_files",{files:[files[0]],targets:[{outputPath:path.join(os.tmpdir(),"bridge-asset-outside-policy.png")}]}),/outside bridge-mcp allowed roots/);
  await assert.rejects(reg.call("asset_import_files",{files:[files[0]],targets:[{outputPath:path.join(sandbox,"deny.png")}],overwrite:true}),/Overwrite intentionally unsupported/);
- console.log("asset_import_files PASS: PNG/WAV/MP4 byte-exact, DNS-pinned connection/Host header, identity transfer, manifest, no-overwrite, SHA rollback, unsafe URL blocked, tool metadata");
+ console.log("asset_import_files PASS: PNG/GIF87a/GIF89a/WAV/MP4 byte-exact, explicit MIME mismatch rejected, hostname-only diagnostic, DNS-pinned connection/Host header, identity transfer, manifest, no-overwrite, SHA rollback, unsafe URL blocked, tool metadata");
 } finally {await new Promise(r=>server.close(r));fs.rmSync(sandbox,{force:true,recursive:true});}

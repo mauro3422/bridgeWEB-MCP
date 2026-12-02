@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "promotedFrom": "V14",
+  "resourceUri": "ui://mauroprime/media-viewer/v14.html",
+  "htmlSha256": "4534592594ffe22a3fd204842b33d061f5a3514710e2262fad6ffdcc6d8a0722",
+  "htmlBytes": 54046,
+  "acceptedOn": "2026-12-02",
+  "archive": {
+    "path": "archive/experimental-v1-v13.zip",
+    "sha256": "119ad6ead34c18702ba38db1a70efd1a33085f2e22b6eab104f8b16959d5ebe9",
+    "retiredUris": [
+      "ui://mauroprime/media-viewer/v1.html",
+      "ui://mauroprime/media-viewer/v2.html",
+      "ui://mauroprime/media-viewer/v3.html",
+      "ui://mauroprime/media-viewer/v4.html",
+      "ui://mauroprime/media-viewer/v5.html",
+      "ui://mauroprime/media-viewer/v6.html",
+      "ui://mauroprime/media-viewer/v7.html",
+      "ui://mauroprime/media-viewer/v8.html",
+      "ui://mauroprime/media-viewer/v9.html",
+      "ui://mauroprime/media-viewer/v10.html",
+      "ui://mauroprime/media-viewer/v11.html",
+      "ui://mauroprime/media-viewer/v12.html",
+      "ui://mauroprime/media-viewer/v13.html"
+    ],
+    "entries": 13
+  }
+}

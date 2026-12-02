@@ -1,3 +1,4 @@
+import { waitIsolatedHttpReady } from "./wait-isolated-http-ready.mjs";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { spawn } from "node:child_process";
@@ -142,17 +143,7 @@ function sendRequest(socket, method, headers = {}, body = "") {
 }
 
 async function waitReady() {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (child.exitCode !== null) break;
-    try {
-      const response = await fetch(`${baseUrl}/readyz`);
-      if (response.ok) return;
-    } catch {
-      // The isolated server may still be starting.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error(`Framing test server did not become ready.\nstdout:\n${stdout}\nstderr:\n${stderr}`);
+  return waitIsolatedHttpReady({child,baseUrl,label:"framing",diagnostics:()=>stdout.slice(-2000)+"\n"+stderr.slice(-4000)});
 }
 
 try {

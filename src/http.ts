@@ -16,10 +16,13 @@ import { renderDashboardHtml } from "./dashboard.js";
 import { enrichHumanCockpitWithRuntimeTerminals } from "./dashboard-cockpit.js";
 import { closeRobloxMcpConnection } from "./integrations/roblox-mcp-client.js";
 import { getMetricsStatus } from "./metrics.js";
+import { createRuntimeStallProbe } from "./runtime-stall-diagnostics.js";
+import { getObservabilityPersistenceStatus } from "./observability-persistence.js";
 import { emitBridgeNotice, peekBridgeNoticeHistory } from "./notices.js";
 import { authorizeMssrTelemetry, ensureMssrTelemetryToken, ingestMssrTelemetry } from "./mssr-telemetry-ingest.js";
 import { TOOL_AUDIT_VIEWS, type ToolAuditView } from "./tool-audit.js";
 import { RUNTIME_BOOT_ID } from "./runtime-identity.js";
+import { recordHttpStartupPhase } from "./http-startup-evidence.js";
 import { getSkillHealthReport, startSkillHealthScheduler } from "./skill-health.js";
 import { getProjectHealthReport, startProjectHealthScheduler } from "./project-health.js";
 import { buildProjectHealthNoticeInputs, buildSkillHealthNoticeInputs } from "./operational-notices.js";
@@ -28,6 +31,7 @@ import { getReleaseConsistencyReport, startReleaseConsistencyScheduler } from ".
 import { terminalList } from "./tools/process-tools.js";
 import { buildProjectSituationNoticeInputs, getProjectSituationReport, startProjectSituationScheduler } from "./project-situation.js";
 
+recordHttpStartupPhase("module-graph-ready");
 const config = getBridgeHttpConfig();
 const startedAt = new Date();
 
@@ -69,11 +73,12 @@ let steadyStateSessionReclaims = 0;
 let hardCapacitySessionReclaims = 0;
 let sessionNotFoundResponses = 0;
 let lastSessionNotFoundAt: string | null = null;
-let eventLoopProbeLastTickMs = Date.now();
-let eventLoopMaxLagMs = 0;
-let eventLoopStallCount = 0;
-let lastEventLoopStallAt: string | null = null;
-let lastEventLoopStallLagMs = 0;
+const eventLoopProbe = createRuntimeStallProbe(EVENT_LOOP_PROBE_INTERVAL_MS, EVENT_LOOP_STALL_THRESHOLD_MS, {
+  persistence: () => {
+    const { pending, completed, failed, dropped } = getObservabilityPersistenceStatus();
+    return { pending, completed, failed, dropped };
+  },
+});
 let httpClientErrorCount = 0;
 let lastHttpClientErrorAt: string | null = null;
 let capacityAdmissionTail: Promise<void> = Promise.resolve();
@@ -159,17 +164,7 @@ function withSseHeaderFlush(res: ServerResponse): ServerResponse {
   });
 }
 
-const eventLoopProbeTimer = setInterval(() => {
-  const nowMs = Date.now();
-  const lagMs = Math.max(0, nowMs - eventLoopProbeLastTickMs - EVENT_LOOP_PROBE_INTERVAL_MS);
-  eventLoopProbeLastTickMs = nowMs;
-  eventLoopMaxLagMs = Math.max(eventLoopMaxLagMs, lagMs);
-  if (lagMs >= EVENT_LOOP_STALL_THRESHOLD_MS) {
-    eventLoopStallCount += 1;
-    lastEventLoopStallAt = new Date(nowMs).toISOString();
-    lastEventLoopStallLagMs = lagMs;
-  }
-}, EVENT_LOOP_PROBE_INTERVAL_MS);
+const eventLoopProbeTimer = setInterval(eventLoopProbe.tick, EVENT_LOOP_PROBE_INTERVAL_MS);
 eventLoopProbeTimer.unref();
 
 function log(level: "info" | "warn" | "error", message: string, extra: Record<string, unknown> = {}) {
@@ -305,14 +300,7 @@ function getStatus() {
       lastSessionNotFoundAt,
     },
     runtimeDiagnostics: {
-      eventLoop: {
-        probeIntervalMs: EVENT_LOOP_PROBE_INTERVAL_MS,
-        stallThresholdMs: EVENT_LOOP_STALL_THRESHOLD_MS,
-        maxLagMs: eventLoopMaxLagMs,
-        stallCount: eventLoopStallCount,
-        lastStallAt: lastEventLoopStallAt,
-        lastStallLagMs: lastEventLoopStallLagMs,
-      },
+      eventLoop: eventLoopProbe.status(),
       http: {
         clientErrors: httpClientErrorCount,
         lastClientErrorAt: lastHttpClientErrorAt,
@@ -981,8 +969,11 @@ async function handleDualEraMcpRequest(req: IncomingMessage, res: ServerResponse
 }
 
 async function main() {
+  recordHttpStartupPhase("main-enter");
   ensureMssrTelemetryToken();
+  recordHttpStartupPhase("telemetry-token-ready");
   restoreDashboardSnapshotCache();
+  recordHttpStartupPhase("snapshot-cache-restored");
   ready = true;
 
   const cleanupTimer = setInterval(() => {
@@ -1020,6 +1011,7 @@ async function main() {
   });
 
 
+  recordHttpStartupPhase("schedulers-configured");
   const httpServer = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const requestId = randomUUID();
     res.setHeader("x-bridge-request-id", requestId);
@@ -1286,6 +1278,7 @@ async function main() {
   });
 
   httpServer.on("error", (error: NodeJS.ErrnoException) => {
+    recordHttpStartupPhase("listen-failed", error);
     ready = false;
     log("error", "HTTP server error", { error: error.message, code: error.code });
     if (error.code === "EADDRINUSE") {
@@ -1295,6 +1288,7 @@ async function main() {
   });
 
   httpServer.listen(config.port, config.host, () => {
+    recordHttpStartupPhase("listen-ready");
     log("info", "HTTP MCP listening", {
       server: { name: SERVER_NAME, version: SERVER_VERSION },
       url: `http://${config.host}:${config.port}${config.mcpPath}`,
@@ -1313,10 +1307,12 @@ async function main() {
       },
     });
     observabilityStorageState = "initializing";
+    recordHttpStartupPhase("storage-initializing");
     dashboardStorageInitialization = initializeObservabilityStorage();
     void dashboardStorageInitialization.then(() => {
       if (closing) return;
       observabilityStorageState = "ready";
+      recordHttpStartupPhase("storage-ready");
       // A persisted snapshot is served immediately as stale while an on-demand
       // refresh runs. Avoid competing with early read APIs by eagerly rebuilding
       // only on first boot, when no durable snapshot can be served.
@@ -1328,6 +1324,7 @@ async function main() {
     }).catch((error) => {
       if (closing) return;
       observabilityStorageState = "failed";
+      recordHttpStartupPhase("storage-failed", error);
       log("error", "observability storage initialization failed; database-backed routes are unavailable", {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -1336,6 +1333,7 @@ async function main() {
 }
 
 main().catch((error) => {
+  recordHttpStartupPhase("startup-failed", error);
   log("error", "fatal startup error", { error: error instanceof Error ? error.message : String(error) });
   process.exit(1);
 });

@@ -28,7 +28,7 @@ import {
 } from "@mauroprime/mssr";
 import { adaptMssrOperationalDecision } from "./operational-notices.js";
 import type { BridgeNoticeAction, BridgeNoticeInput } from "./notices.js";
-import { findPersistedMssrTraceCandidates, purgeMssrTraceWorkingMemory, readPersistedMssrTraceState } from "./mssr-observatory.js";
+import { findPersistedMssrTraceCandidates, purgeMssrTraceWorkingMemory, readPersistedMssrTraceState, type PersistedMssrTraceState } from "./mssr-observatory.js";
 import { createMssrRoutingComplianceNoticeTracker } from "./mssr-routing-compliance.js";
 import { isMssrRoutingSemanticOwnerPath } from "./mssr-project-change-signals.js";
 import { normalizeModelIdentifier } from "./runtime-identity.js";
@@ -68,7 +68,7 @@ type ActiveTraceState = {
   contextFreshnessIssues: number;
   projectInitialized: boolean | null;
   projectContextHealth: "ok" | "watch" | "review" | null;
-  userCorrections: number;
+  userCorrections?: number;
   projectMaintenanceAdvisory: MssrProjectKnowledgeMaintenanceResult | null;
   projectMaintenanceAttention: MssrProjectKnowledgeOperationalProjection | null;
   contextFreshnessAttention: MssrContextFreshnessOperationalProjection | null;
@@ -406,7 +406,7 @@ export type MssrTraceSessionSnapshot = {
     contextFreshnessIssues: number;
     projectInitialized: boolean | null;
     projectContextHealth: "ok" | "watch" | "review" | null;
-    userCorrections: number;
+    userCorrections?: number;
     targets: Array<{ target: string; level: string; authority: string; reasons: readonly string[] }>;
   } | null;
   routeCount: number;
@@ -513,7 +513,8 @@ export function createMssrTraceSessionCoordinator(
       contextFreshnessIssues: state.contextFreshnessIssues,
       ...(state.projectInitialized !== null ? { projectInitialized: state.projectInitialized } : {}),
       ...(state.projectContextHealth !== null ? { projectContextHealth: state.projectContextHealth } : {}),
-      userCorrections: state.userCorrections,
+      // Maintenance uses a neutral fallback only for its positive-evidence predicate.
+      userCorrections: state.userCorrections ?? 0,
     });
     state.projectMaintenanceAdvisory = advisory;
     return advisory;
@@ -738,7 +739,8 @@ export function createMssrTraceSessionCoordinator(
     const userCorrections = typeof args.userCorrections === "number" && Number.isFinite(args.userCorrections)
       ? Math.max(0, Math.floor(args.userCorrections))
       : 0;
-    if (userCorrections > state.userCorrections) {
+    if (typeof args.userCorrections === "number" && Number.isFinite(args.userCorrections)
+      && (state.userCorrections === undefined || userCorrections > state.userCorrections)) {
       state.userCorrections = Math.min(1_000, userCorrections);
       metadataChanged = true;
       materiallyChanged = true;
@@ -902,7 +904,10 @@ export function createMssrTraceSessionCoordinator(
 
   function restore(traceId: string): ActiveTraceState | null {
     const persisted = readPersistedMssrTraceState(traceId);
-    if (!persisted) return null;
+    return persisted ? installPersistedState(persisted) : null;
+  }
+
+  function installPersistedState(persisted: PersistedMssrTraceState): ActiveTraceState {
     const state: ActiveTraceState = {
       ...persisted,
       projectRootHint: null,
@@ -917,7 +922,7 @@ export function createMssrTraceSessionCoordinator(
       contextFreshnessIssues: 0,
       projectInitialized: null,
       projectContextHealth: null,
-      userCorrections: 0,
+      userCorrections: persisted.userCorrections,
       projectMaintenanceAdvisory: null,
       projectMaintenanceAttention: null,
       contextFreshnessAttention: null,
@@ -934,7 +939,7 @@ export function createMssrTraceSessionCoordinator(
       closureReminderVersion: 0,
       progressLeaseUntil: 0,
     };
-    sharedTraces.set(traceId, state);
+    sharedTraces.set(persisted.traceId, state);
     return state;
   }
 
@@ -952,6 +957,9 @@ export function createMssrTraceSessionCoordinator(
         && persisted.closeRevision === state.closeRevision
         && persisted.maintenanceRevision > state.maintenanceRevision)
       || (persisted.closed && !state.closed);
+    if (persisted.userCorrections !== undefined) {
+      state.userCorrections = Math.max(state.userCorrections ?? 0, persisted.userCorrections);
+    }
     if (!persistedIsFresher) return state;
 
     const previousRouteCount = state.routeCount;
@@ -1043,11 +1051,10 @@ export function createMssrTraceSessionCoordinator(
     return scopedCandidateResolution(candidates).candidates;
   }
 
-  function restorePersistedCandidates(candidates: Array<{ traceId: string }>): ActiveTraceState[] {
-    return candidates.flatMap((candidate) => {
-      const restored = restore(candidate.traceId);
-      return restored ? [restored] : [];
-    });
+  function restorePersistedCandidates(candidates: PersistedMssrTraceState[]): ActiveTraceState[] {
+    // The selector already hydrated these states in this synchronous call.
+    // Preserve explicit/lifecycle-sensitive reconciliation on later calls.
+    return candidates.map(installPersistedState);
   }
 
   function persistedCandidateResolution(): {
@@ -1248,6 +1255,18 @@ export function createMssrTraceSessionCoordinator(
       const delegatedTool = typeof args.toolName === "string" ? args.toolName.trim() : "";
       if (!delegatedTool || TRACE_DISPATCH_TOOLS.has(delegatedTool)) return { args, notices };
       const delegatedInput = { ...(asRecord(args.arguments) ?? {}) };
+      // Historical read filters are domain arguments, not lifecycle control IDs.
+      // Only an explicitly supplied outer control ID may steer the coordinator;
+      // never inject it into or remove a filter from the target query.
+      if (TRACE_QUERY_TOOLS.has(delegatedTool)) {
+        const controlInput = { ...delegatedInput };
+        delete controlInput.traceId;
+        if (validTraceId(args.traceId)) controlInput.traceId = String(args.traceId).trim();
+        const control = prepare(delegatedTool, controlInput, hostContext);
+        args.arguments = delegatedInput;
+        notices.push(...control.notices);
+        return { args, notices, blocked: control.blocked };
+      }
       const legacyNestedTraceId = validTraceId(delegatedInput.traceId) ? String(delegatedInput.traceId).trim() : null;
       const controlTraceId = validTraceId(args.traceId) ? String(args.traceId).trim() : legacyNestedTraceId;
       const targetAcceptsTraceId = traceAwareTools.has(delegatedTool) || ROUTE_TOOLS.has(delegatedTool);
@@ -1576,7 +1595,7 @@ export function createMssrTraceSessionCoordinator(
         contextFreshnessIssues: previous?.contextFreshnessIssues ?? 0,
         projectInitialized: previous?.projectInitialized ?? null,
         projectContextHealth: previous?.projectContextHealth ?? null,
-        userCorrections: previous?.userCorrections ?? 0,
+        userCorrections: previous?.userCorrections,
         projectMaintenanceAdvisory: previous?.projectMaintenanceAdvisory ?? null,
         projectMaintenanceAttention: previous?.projectMaintenanceAttention ?? null,
         contextFreshnessAttention: previous?.contextFreshnessAttention ?? null,

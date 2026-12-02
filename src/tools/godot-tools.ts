@@ -4,6 +4,7 @@ import http from "node:http";
 import { z } from "zod";
 import type { BridgeToolModule } from "./types.js";
 import { resolveToolPath } from "./shared/process.js";
+import { emitBridgeNotice } from "../notices.js";
 
 const DEFAULT_GODOT_HTTP_PORT = 6506;
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -142,9 +143,43 @@ function parseMcpText(result: Record<string, unknown>): unknown {
   try { return JSON.parse(text); } catch { return text; }
 }
 
+// Consume provider-owned editor observations, never infer a dialog from a timeout.
+const syncNoticeFingerprints = new Map<string, string>();
+function observeEditorSync(status: unknown): void {
+  const detail = asRecord(status);
+  const instances = Array.isArray(detail.instances) ? detail.instances.map(asRecord) : [detail];
+  for (const instance of instances) {
+    const projectPath = typeof instance.project_path === "string" ? instance.project_path : "";
+    const editorId = typeof instance.editor_instance_id === "string" ? instance.editor_instance_id : "";
+    if (!projectPath || !editorId) continue;
+    const state = asRecord(instance.editor_sync_state);
+    const last = asRecord(state.last_recovery);
+    const recovered = state.active !== true && typeof last.observed_at === "string";
+    if (state.active !== true && !recovered) { syncNoticeFingerprints.delete(editorId); continue; }
+    const recovery = recovered ? { resolved: true, observed_at: last.observed_at } : asRecord(state.recovery);
+    const files = recovered ? last.files : state.files;
+    const fingerprint = JSON.stringify([recovered ? last.disk_sha256 : state.disk_sha256, files, recovery.resolved, recovery.reason, recovered ? last.observed_at : state.observed_at]);
+    if (syncNoticeFingerprints.get(editorId) === fingerprint) continue;
+    syncNoticeFingerprints.set(editorId, fingerprint);
+    if (syncNoticeFingerprints.size > 64) syncNoticeFingerprints.delete(syncNoticeFingerprints.keys().next().value!);
+    const project = projectPath.replace(/\\/g, "/").split("/").filter(Boolean).at(-1) ?? projectPath;
+    emitBridgeNotice({
+      severity: recovery.resolved === true ? "info" : "warning",
+      code: "godot-external-change-dialog",
+      source: "godot-mcp",
+      message: recovery.resolved === true
+        ? "Godot external-change dialog reloaded an equivalent project configuration; verify editor state."
+        : "Godot has an external-change dialog. Stop mutations until disk/editor synchronization is verified; do not choose Ignore.",
+      details: { project, projectPath, editorInstanceId: editorId, files, mcpWriteMatches: (recovered ? last.mcp_write_matches : state.mcp_write_matches) === true, recovery },
+      actions: [{ label: "Inspect Godot synchronization", toolName: "godot_mcp_status", arguments: {}, instruction: "Use provider evidence to reconcile the exact project; do not overwrite divergent buffers." }],
+      dedupeKey: "godot-sync:" + editorId + ":" + createHash("sha256").update(fingerprint).digest("hex"),
+    });
+  }
+}
 async function getStatus(port: number, target?: GodotEditorTarget) {
   const health = await providerGet("/health", port);
   const status = await providerTool("get_godot_status", {}, port, DEFAULT_TIMEOUT_MS, target);
+  observeEditorSync(parseMcpText(status));
   return {
     available: true,
     endpoint: `http://127.0.0.1:${port}`,
@@ -218,7 +253,14 @@ async function actionQuery(toolName: string, args: Record<string, unknown>, port
   const catalog = await getCatalog(port, toolName, true);
   const exact = catalog.tools.find((tool) => tool.name === toolName);
   if (!exact) throw new Error(`Godot tool '${toolName}' is not exposed by the current live provider catalog.`);
+  const before = await getStatus(port, target);
+  const sync = asRecord(asRecord(before.status).editor_sync_state);
+  if (sync.active === true && asRecord(sync.recovery).resolved !== true && toolName !== "stop_scene") {
+    throw new Error("Godot external-change dialog is unresolved. Inspect godot_mcp_status; no mutation was executed.");
+  }
   const response = await providerTool(toolName, args, port, timeoutMs, target);
+  // A postflight transport failure must not turn a successful mutation into a retry.
+  try { await getStatus(port, target); } catch { /* provider result remains authoritative */ }
   return {
     toolName,
     classification: "action",

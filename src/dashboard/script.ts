@@ -517,8 +517,81 @@ function renderProjectHealth(report) {
   }).join('');
 }
 
+function renderHostResources(sample) {
+  const gib = bytes => Number.isFinite(bytes) && bytes >= 0 ? (bytes / 1073741824).toFixed(2) + ' GiB' : '—';
+  const available = sample && sample.status === 'ready';
+  const groups = available && Array.isArray(sample.groups) ? sample.groups : [];
+  const groupValue = key => {
+    const row = groups.find(item => item.group === key);
+    return row ? gib(row.privateCommitBytes) : '—';
+  };
+  setText('mssr-resource-free', sample ? gib(sample.physicalFreeBytes) : '—');
+  setText('mssr-resource-pressure', sample ? 'Total ' + gib(sample.physicalTotalBytes) + (sample.commitPercent != null ? ' · commit ' + num(sample.commitPercent) + '%' : '') + (sample.pageReadsPerSec != null ? ' · lecturas de páginas/s ' + num(sample.pageReadsPerSec) : '') : 'Sin muestra');
+  setText('mssr-resource-edge', groupValue('edge'));
+  setText('mssr-resource-desktop', groupValue('desktop'));
+  setText('mssr-resource-bridge', groupValue('bridge'));
+  const extra = groups.filter(item => !['edge','desktop','bridge'].includes(item.group)).map(item => item.group + ': ' + gib(item.privateCommitBytes) + ' (' + num(item.count) + ' procesos)').join(' · ');
+  setText('mssr-resource-detail', sample ? (available ? 'Muestra ' : 'Muestra parcial / no disponible ') + dateTime(sample.observedAt) + (extra ? ' · ' + extra : '') + ' · commit privado no equivale a RAM residente; agrupación heurística.' : 'Muestra de recursos no disponible. Commit privado no equivale a RAM residente.');
+}
+function hostResourceTrend(snapshots) {
+  const byTime = new Map();
+  for (const snapshot of (Array.isArray(snapshots) ? snapshots.slice(-96) : [])) {
+    const sample = snapshot && snapshot.resources;
+    if (!sample || sample.schemaVersion !== 1 || typeof sample.observedAt !== 'string') continue;
+    const time = Date.parse(sample.observedAt);
+    if (!Number.isFinite(time)) continue;
+    const bytes = value => Number.isSafeInteger(value) && value >= 0 ? value / 1073741824 : null;
+    const groups = sample.status === 'ready' && Array.isArray(sample.groups) ? sample.groups : [];
+    const group = key => {
+      const row = groups.find(item => item && item.group === key);
+      return row ? bytes(row.privateCommitBytes) : null;
+    };
+    byTime.set(time, {time, ready:sample.status === 'ready', free:bytes(sample.physicalFreeBytes), edge:group('edge'), desktop:group('desktop'), bridge:group('bridge')});
+  }
+  return Array.from(byTime.values()).sort((a,b)=>a.time-b.time);
+}
+function hostResourceTrendSegments(points, key) {
+  const segments = [];
+  let current = [], previous = null;
+  for (const point of points) {
+    if (point[key] == null || (previous !== null && point.time - previous > 450000)) {
+      if (current.length) segments.push(current);
+      current = [];
+    }
+    if (point[key] != null) current.push(point);
+    previous = point.time;
+  }
+  if (current.length) segments.push(current);
+  return segments;
+}
+function renderHostResourceTrend(report) {
+  const target = byId('mssr-resource-trend');
+  if (!target) return;
+  const points = hostResourceTrend(report && report.snapshots);
+  const observed = points.filter(p=>p.ready).length;
+  setText('mssr-resource-trend-summary', points.length ? num(points.length) + ' muestras distintas · ' + num(observed) + ' completas · ' + dateTime(new Date(points[0].time).toISOString()) + ' — ' + dateTime(new Date(points[points.length-1].time).toISOString()) : 'Todavía no hay muestras históricas.');
+  if (!points.length) { target.innerHTML = ''; return; }
+  const series = [{key:'free',label:'RAM física libre',color:'#16a34a'},{key:'edge',label:'Edge',color:'#0ea5e9'},{key:'desktop',label:'Desktop',color:'#a78bfa'},{key:'bridge',label:'Bridge',color:'#f59e0b'}];
+  const values = points.flatMap(p=>series.map(s=>p[s.key])).filter(v=>v!==null);
+  const max = Math.max(1,Math.ceil(Math.max(0,...values)));
+  const first = points[0].time, last = points[points.length-1].time;
+  const x = p => (last===first ? 310 : 44 + 540*(p.time-first)/(last-first)).toFixed(2);
+  const y = (p,key) => (154-126*p[key]/max).toFixed(2);
+  const ticks = [0,0.25,0.5,0.75,1].map(v=>{
+    const at=154-126*v;
+    return '<line x1="44" y1="'+at+'" x2="584" y2="'+at+'" stroke="currentColor" opacity=".15"/><text x="38" y="'+(at+4)+'" text-anchor="end" fill="currentColor" font-size="10">'+(max*v).toFixed(1)+'</text>';
+  }).join('');
+  const traces = series.map(s=>hostResourceTrendSegments(points,s.key).map(segment=>{
+    const line = segment.length>1 ? '<polyline fill="none" stroke="'+s.color+'" stroke-width="2" stroke-linejoin="round" points="'+segment.map(p=>x(p)+','+y(p,s.key)).join(' ')+'"/>' : '';
+    return line + segment.map(p=>'<circle cx="'+x(p)+'" cy="'+y(p,s.key)+'" r="2.5" fill="'+s.color+'"><title>'+esc(s.label+' · '+dateTime(new Date(p.time).toISOString())+' · '+p[s.key].toFixed(2)+' GiB')+'</title></circle>').join('');
+  }).join('')).join('');
+  const legend = series.map(s=>'<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px"><span style="width:9px;height:9px;border-radius:50%;background:'+s.color+'"></span>'+s.label+'</span>').join('');
+  target.innerHTML = '<svg viewBox="0 0 600 170" width="100%" role="img" aria-label="Historial de memoria en GiB; RAM física libre y commit privado por grupo"><text x="10" y="13" font-size="10" fill="currentColor">GiB</text>'+ticks+traces+'</svg><div class="metric-note">'+legend+'</div>';
+}
 function renderRuntimeHealth(report) {
   const latest = report && report.latest ? report.latest : null;
+  renderHostResources(latest && latest.resources);
+  renderHostResourceTrend(report);
   setText('mssr-runtime-health-history', report && Array.isArray(report.snapshots) ? num(report.snapshots.length) : '—');
   if (!latest) {
     setPill('mssr-runtime-health-status', 'info', 'sin snapshot');
@@ -663,7 +736,7 @@ function renderMssrAgentProfiles(inputRows) {
         '<td>' + pct(row.outcomeAcceptanceRate) + '</td>' +
         '<td>' + score(row.averageOutcomeScore) + '</td>' +
         '<td>' + (row.averageCompletionMs === null || row.averageCompletionMs === undefined ? '—' : ms(row.averageCompletionMs)) + '</td>' +
-        '<td>' + num(row.closureReminderEvents) + ' / ' + num(row.userCorrections) + '</td>' +
+        '<td>' + num(row.closureReminderEvents) + ' / ' + (row.userCorrections == null ? '—' : num(row.userCorrections)) + ' (' + pct(row.userCorrectionsCoverage) + ' cobertura)' + '</td>' +
       '</tr>';
     }).join('') : '<tr><td colspan="7" class="muted">Sin outcomes por perfil en la época activa.</td></tr>';
   }
@@ -1747,13 +1820,17 @@ function renderMssrContextAssembly(context) {
       const contextBudget = bootstrapObserved
         ? num(row.deliveredContextChars) + ' / ' + num(row.requestedContextChars)
         : num(row.loadedChars) + ' / ' + num(row.fullChars);
+      const cost = row.bootstrapCost;
+      const cumulative = cost && cost.comparablePages > 0
+        ? 'acumulado ' + num(cost.responseChars) + ' chars · procedural ' + num(cost.proceduralChars) + ' · resto ' + num(cost.otherResponseChars) + ' · ' + num(cost.comparablePages) + '/' + num(cost.pages) + ' páginas medidas'
+        : '';
       const envelope = bootstrapObserved && (Number(row.responseChars || 0) > 0 || Number(row.envelopeChars || 0) > 0)
-        ? 'respuesta ' + num(row.responseChars) + ' · envelope ' + num(row.envelopeChars)
+        ? 'última respuesta ' + num(row.responseChars) + ' · límite ' + num(row.envelopeChars)
         : '';
       return '<tr>' +
         '<td><code title="' + esc(trace) + '">' + esc(shortTrace) + '</code><div class="recent-detail">' + esc(dateTime(row.latestAt)) + '</div></td>' +
         '<td>' + num(row.skills) + '</td>' +
-        '<td>' + contextBudget + (envelope ? '<div class="recent-detail">' + esc(envelope) + '</div>' : '') + '</td>' +
+        '<td>' + contextBudget + (envelope ? '<div class="recent-detail">' + esc(envelope) + '</div>' : '') + (cumulative ? '<div class="recent-detail">' + esc(cumulative) + '</div>' : '') + '</td>' +
         '<td>' + pct(row.savingsRate) + '<div class="recent-detail">' + num(row.savedChars) + ' chars</div></td>' +
         '<td>' + (incidents.length ? esc(incidents.join(' · ')) : '<span class="muted">sin incidentes</span>') + '</td>' +
       '</tr>';
@@ -1817,6 +1894,27 @@ function renderMssrEffortComparison(inputRows) {
   '</tr>').join('');
 }
 
+function renderCodexObservations(data) {
+  const value = data || {};
+  const ready = value.status === 'ready' && value.totals;
+  const totals = ready ? value.totals : {};
+  const hasUsage = ready && totals.usageCovered > 0;
+  const statusLabels = {'no-store':'sin registros','epoch-unavailable':'época no disponible',busy:'lectura ocupada',unavailable:'lectura no disponible'};
+  setPill('codex-observation-status', ready ? (totals.failed > 0 ? 'warn' : 'ok') : 'info', ready ? 'observado · ' + (value.scope || 'active') : (statusLabels[value.status] || 'sin snapshot'));
+  setText('codex-observation-runs', ready ? num(totals.runs) : '—');
+  setText('codex-observation-gates', ready ? num(totals.passed) + ' aprobadas · ' + num(totals.failed) + ' fallidas' : '—');
+  setText('codex-observation-input', hasUsage ? num(totals.inputTokens) : '—');
+  setText('codex-observation-cached', hasUsage ? num(totals.cachedTokens) : '—');
+  setText('codex-observation-uncached', hasUsage ? num(totals.uncachedTokens) : '—');
+  setText('codex-observation-coverage', ready ? num(totals.usageCovered) + ' / ' + num(totals.runs) + ' con uso completo' : '—');
+  const failures = ready && Array.isArray(value.failures) ? value.failures.map(row => row.failure + ': ' + num(row.runs)).join(' · ') : '';
+  setText('codex-observation-note', ready ? 'Ventana: ' + num(value.days) + ' días · grupos omitidos: ' + num(value.omittedGroups) + (failures ? ' · ' + failures : '') : 'Sin evidencia disponible; no equivale a cero ejecuciones.');
+  const target = byId('codex-observation-groups');
+  if (!target) return;
+  const rows = ready && Array.isArray(value.groups) ? value.groups : [];
+  target.innerHTML = rows.length ? rows.map(row => '<tr><td><strong>' + esc(row.profile) + '</strong><div class="recent-detail">' + esc(row.requiredTool || 'sin herramienta requerida') + '</div></td><td>' + num(row.runs) + '</td><td>' + num(row.failed) + '</td><td>' + num(row.usageCovered) + ' / ' + num(row.runs) + '</td><td>' + (row.usageCovered > 0 ? num(row.inputTokens) : '—') + '</td><td>' + (row.usageCovered > 0 ? num(row.uncachedTokens) : '—') + '</td><td>' + num(row.mcpBytes) + '</td></tr>').join('') : '<tr><td colspan="7">Sin grupos observados.</td></tr>';
+}
+
 function updateMssr(mssr) {
   const benchmark = mssr.benchmark || {};
   const observability = mssr.observability || {};
@@ -1839,6 +1937,7 @@ function updateMssr(mssr) {
 
   renderMssrProgress(benchmark);
   renderMssrContextAssembly(mssr.contextAssembly || {});
+  renderCodexObservations(mssr.codexObservations);
   renderMssrAgentProfiles(mssr.agentProfiles || []);
   renderMssrEffortComparison(mssr.reasoningEffortComparison || []);
   renderSkillSelectionFeedback(mssr.intentAnalysis && mssr.intentAnalysis.selectionFeedback ? mssr.intentAnalysis.selectionFeedback : []);

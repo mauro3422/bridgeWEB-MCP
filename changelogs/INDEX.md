@@ -3,6 +3,19 @@
 Versioned release notes are the canonical change-history surface for MSSR debugging, maintenance, and persistence checks.
 
 ## Current releases
+- [0.6.205](0.6.205.md) - Deduplicated host resource history in the existing dashboard.
+- [0.6.204](0.6.204.md) - Bounded host resource observations in the existing runtime-health scheduler, store and dashboard.
+- [0.6.203](0.6.203.md) - Bambu provider source freshness and local worker retirement guard.
+- [0.6.202](0.6.202.md) - Separate delegated observatory trace filters from control correlation; host cohort/retention review.
+- [0.6.201](0.6.201.md) - Bounded Luna execution observations in MSSR MCP and dashboard.
+- [0.6.200](0.6.200.md) - Adopt MSSR 0.2.162 and correct explicit owner selection on resume.
+- [0.6.199](0.6.199.md) - Deterministic directory inventory and bounded detail delivery.
+- [0.6.198](0.6.198.md) - Bounded command output and separate capture accounting.
+- [0.6.197](0.6.197.md) - Bounded monotonic stall diagnostics and optimized trace recovery.
+- [0.6.196](0.6.196.md) - Preserve explicit task identity across routing and telemetry.
+- [0.6.195](0.6.195.md) - Corroborated independent task recurrence; MSSR 0.2.161.
+- [0.6.194](0.6.194.md) - Compact bootstrap JSON, opt-in diagnostics and cumulative measured cost.
+- [0.6.193](0.6.193.md) - Adopt MSSR 0.2.160; preserve unknown correction evidence and cumulative trace coverage.
 - [0.6.192](0.6.192.md) - Refresh legacy Project Health snapshots once to adopt bounded reference candidates in the dashboard.
 - [0.6.191](0.6.191.md) - Expandable Project Health findings/recommendations and up to 12 reference candidates; preserve quiet WATCH and notifying REVIEW.
 - [0.6.190](0.6.190.md) - Adopt exact MSSR 0.2.159 and expose explicit research-context opt-in through route and bootstrap.

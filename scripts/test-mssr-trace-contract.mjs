@@ -260,7 +260,9 @@ try {
   assert.equal(terraProfile?.outcomeAcceptanceRate, 100);
   assert.equal(terraProfile?.averageOutcomeScore, 1);
   assert.ok(Number(terraProfile?.averageCompletionMs) >= 0);
-  assert.equal(terraProfile?.userCorrections, 0);
+  assert.equal(terraProfile?.userCorrections, null, 'Omitted counts are unknown, not zero.');
+  assert.equal(terraProfile?.userCorrectionsObservedTraces, 0);
+  assert.equal(terraProfile?.userCorrectionsUnknownTraces, 1);
 
   const legacyDb = new DatabaseSync(path.join(metricsDir, 'bridge-metrics.sqlite'));
   legacyDb.exec('PRAGMA busy_timeout = 1000;');
@@ -1729,6 +1731,8 @@ try {
       maxSkills: 12,
     });
     assert.ok(previousRoute.traceId);
+    assert.equal(previousRoute.taskKey, 'task-old', 'Compact plan must preserve explicit task identity');
+    assert.equal(observatory.readPersistedMssrTraceState(previousRoute.traceId)?.taskKey, 'task-old');
 
     // Context loading must not make a fresh explicit ID inherit the prior task identity.
     await call('project_context_load', {
@@ -1749,6 +1753,8 @@ try {
       maxSkills: 12,
     });
     assert.equal(freshRoute.traceId, freshTraceId);
+    assert.equal(freshRoute.taskKey, 'task-new');
+    assert.equal(observatory.readPersistedMssrTraceState(freshTraceId)?.taskKey, 'task-new');
 
     const childTraceId = 'trace-explicit-same-task-child-001';
     const childRoute = await call('skill_route_plan', {
@@ -1765,6 +1771,11 @@ try {
       maxSkills: 12,
     });
     assert.equal(childRoute.traceId, childTraceId);
+    assert.equal(childRoute.taskKey, 'task-old');
+    assert.equal(childRoute.parentTraceId, previousRoute.traceId);
+    const storedChild = observatory.readPersistedMssrTraceState(childTraceId);
+    assert.equal(storedChild?.taskKey, 'task-old');
+    assert.equal(storedChild?.parentTraceId, previousRoute.traceId);
 
     await assert.rejects(
       () => call('skill_route_plan', {
@@ -1888,14 +1899,64 @@ try {
   assert.equal(continuationTrace?.bootstrapObserved, true);
   assert.equal(continuationTrace?.requestedContextChars, 18_000);
   assert.equal(continuationTrace?.deliveredContextChars, 6_301);
+  assert.deepEqual(continuationTrace?.bootstrapCost, {
+    pages: 2, comparablePages: 2, responseChars: 38_000,
+    proceduralChars: 24_301, otherResponseChars: 13_699,
+  });
   assert.equal(continuationTrace?.chainCompleted, true);
   assert.equal(continuationTrace?.requiredOverflowLoads, 0,
     'bootstrap aggregate must replace per-skill overflow inference for the same trace');
+  observatory.recordMssrContextAssembly({ traceId: continuationTraceId, responseChars: 700 });
+  const partialCost = observatory.queryMssrObservatory({ kind: 'summary', scope: 'all', days: 30 })
+    .contextAssembly.recentTraces.find(row => row.traceId === continuationTraceId)?.bootstrapCost;
+  assert.deepEqual(partialCost, {
+    pages: 3, comparablePages: 2, responseChars: 38_000,
+    proceduralChars: 24_301, otherResponseChars: 13_699,
+  }, 'missing procedural count is not a measured zero');
   const continuationEvents = observatory.queryMssrObservatory({ kind: 'trace', scope: 'all', detail: 'full', traceId: continuationTraceId, limit: 20 }).trace;
   const privacyEvent = continuationEvents.find((event) => event.eventType === 'fixture_privacy');
   assert.equal(privacyEvent?.details?.cursor, undefined, 'continuation cursor values must never persist');
   assert.equal(privacyEvent?.details?.safeCount, 1);
 
+  // Cumulative correction evidence: never turn an omitted count or legacy default zero into measured zero.
+  const correctionBefore = observatory.queryMssrObservatory({ kind: 'summary', scope: 'all', days: 30 }).benchmark;
+  const correctionFixtures = ['absent', 'zero', 'repeated', 'legacy-zero', 'legacy-positive'];
+  for (const name of correctionFixtures) {
+    observatory.recordMssrEvent({
+      traceId: 'correction-fixture-' + name, eventType: 'route_planned', caller: 'other', stage: 'start', ok: true,
+      details: { activeSkills: [], requiredPhases: [] },
+    });
+  }
+  const omittedCorrection = observatory.recordMssrCheckpoint({
+    traceId: 'correction-fixture-absent', eventType: 'progress', stage: 'start',
+  });
+  assert.equal(Object.hasOwn(omittedCorrection.details, 'userCorrections'), false);
+  assert.equal(omittedCorrection.details.userCorrectionsObserved, false);
+  const explicitZero = observatory.recordMssrCheckpoint({
+    traceId: 'correction-fixture-zero', eventType: 'progress', stage: 'start', userCorrections: 0,
+  });
+  assert.equal(explicitZero.details.userCorrections, 0);
+  assert.equal(explicitZero.details.userCorrectionsObserved, true);
+  for (const count of [1, 3, 3, undefined]) {
+    observatory.recordMssrCheckpoint({
+      traceId: 'correction-fixture-repeated', eventType: 'progress', stage: 'start',
+      ...(count === undefined ? {} : { userCorrections: count }),
+    });
+  }
+  for (const [name, count] of [['legacy-zero', 0], ['legacy-positive', 2]]) {
+    observatory.recordMssrEvent({
+      traceId: 'correction-fixture-' + name, eventType: 'progress', stage: 'start',
+      details: { userCorrections: count },
+    });
+  }
+  for (const [name, expected] of [['absent', undefined], ['zero', 0], ['repeated', 3], ['legacy-zero', undefined], ['legacy-positive', 2]]) {
+    assert.equal(observatory.readPersistedMssrTraceState('correction-fixture-' + name)?.userCorrections, expected, name);
+  }
+  const correctionAfter = observatory.queryMssrObservatory({ kind: 'summary', scope: 'all', days: 30 }).benchmark;
+  assert.equal(correctionAfter.userCorrections, (correctionBefore.userCorrections ?? 0) + 5, 'Counts are cumulative, not additive per checkpoint.');
+  assert.equal(correctionAfter.userCorrectionsObservedTraces, correctionBefore.userCorrectionsObservedTraces + 3);
+  assert.equal(correctionAfter.userCorrectionsUnknownTraces, correctionBefore.userCorrectionsUnknownTraces + 2);
+  assert.equal(correctionAfter.userCorrectionsObservedTraces + correctionAfter.userCorrectionsUnknownTraces, correctionAfter.tracesWithRoute);
   console.log(JSON.stringify({
     ok: true,
     traceId,

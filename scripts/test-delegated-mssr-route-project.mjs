@@ -446,6 +446,25 @@ try {
     "A direct bootstrap without projectRoot must inherit the root loaded by project_context_load even when the next call reaches another server instance in the same named host session.",
   );
 
+  // A non-start route with an explicit new root must not adopt an older
+  // same-workflow trace from the last project in this server instance.
+  const sameWorkflow = "non-start-explicit-owner-switch";
+  await call("project_context_load", { projectRoot, workflowKey: sameWorkflow });
+  const previousOwner = await call("skill_route_plan", {
+    task: "Open A before a same-workflow owner switch.", projectRoot,
+    workflowKey: sameWorkflow, intent, caller: "chatgpt-web", stage: "start",
+  });
+  await call("project_context_load", { projectRoot: otherProjectRoot, workflowKey: sameWorkflow });
+  const switchedOwner = await call("skill_route_plan", {
+    task: "Resume work owned by B, not the previous open trace A.", projectRoot: otherProjectRoot,
+    workflowKey: sameWorkflow, intent, caller: "chatgpt-web", stage: "resume",
+  });
+  assert.notEqual(switchedOwner.traceId, previousOwner.traceId, "An explicit root on a non-start route must never inherit a foreign trace.");
+  const switchMetric = metrics.getRecentMetrics(30, "active").recent.find((row) => row.tool === "skill_route_plan" && row.trace_id === switchedOwner.traceId);
+  assert.equal(switchMetric?.project, "delegated-route-project-other");
+  assert.deepEqual(observatory.getMssrTraceEvidence(previousOwner.traceId, 100).identity.projects, ["delegated-route-project"]);
+  assert.deepEqual(observatory.getMssrTraceEvidence(switchedOwner.traceId, 100).identity.projects, ["delegated-route-project-other"]);
+
   console.log(JSON.stringify({
     ok: true,
     traceId: route.traceId,

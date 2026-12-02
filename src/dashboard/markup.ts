@@ -496,6 +496,16 @@ export const dashboardMarkup = `
         </div>
       </article>
       <article class="card span-12">
+        <div class="card-header"><div><div class="card-kicker">Observaciones de ejecución · opt-in</div><h2 class="card-title">Luna · proveedores nativos</h2><p class="card-description">Ejecuciones registradas en la época MSSR, separadas de llamadas y rutas. Los tokens son acumulados observados, no coste facturado ni ahorro causal.</p></div><span id="codex-observation-status" class="status-pill" data-tone="info"><span class="dot info"></span><span>sin datos</span></span></div>
+        <div class="card-body"><div class="metric-grid">
+          <div class="metric-card"><div class="metric-label">Ejecuciones</div><div id="codex-observation-runs" class="metric-value">—</div><div class="metric-note" id="codex-observation-gates">—</div></div>
+          <div class="metric-card"><div class="metric-label">Entrada acumulada</div><div id="codex-observation-input" class="metric-value">—</div><div class="metric-note" id="codex-observation-coverage">—</div></div>
+          <div class="metric-card"><div class="metric-label">Cacheados</div><div id="codex-observation-cached" class="metric-value">—</div></div>
+          <div class="metric-card"><div class="metric-label">No cacheados</div><div id="codex-observation-uncached" class="metric-value">—</div></div>
+        </div><p class="card-description" id="codex-observation-note">—</p></div>
+        <div class="table-wrap"><table><thead><tr><th>Perfil / herramienta</th><th>Ejecuciones</th><th>Fallos</th><th>Cobertura</th><th>Entrada</th><th>No cacheados</th><th>Bytes MCP</th></tr></thead><tbody id="codex-observation-groups"></tbody></table></div>
+      </article>
+      <article class="card span-12">
         <div class="card-header"><div><div class="card-kicker">Auditoría diaria · read-only</div><h2 class="card-title">Salud estructural de skills</h2><p class="card-description">Revisa si el core sigue siendo un buen “sombrero”, si las recipes están indexadas y si una skill cae a carga completa. WATCH/REVIEW son propuestas de mantenimiento, no errores de routing ni permiso para autoeditar.</p></div><span id="mssr-skill-health-status" class="status-pill" data-tone="info"><span class="dot info"></span><span>sin snapshot</span></span></div>
         <div class="card-body">
           <div class="metric-grid">
@@ -531,6 +541,17 @@ export const dashboardMarkup = `
             <div class="metric-card"><div class="metric-label">Historial</div><div id="mssr-runtime-health-history" class="metric-value">—</div><div class="metric-note">snapshots metadata-only</div></div>
           </div>
           <div id="mssr-runtime-health-detail" class="metric-note">Sin evidencia persistida todavía.</div>
+          <div class="metric-grid">
+            <div class="metric-card"><div class="metric-label">Memoria física libre</div><div id="mssr-resource-free" class="metric-value">—</div><div id="mssr-resource-pressure" class="metric-note">Sin muestra</div></div>
+            <div class="metric-card"><div class="metric-label">Edge · commit privado</div><div id="mssr-resource-edge" class="metric-value">—</div><div class="metric-note">Árbol de procesos</div></div>
+            <div class="metric-card"><div class="metric-label">Desktop · commit privado</div><div id="mssr-resource-desktop" class="metric-value">—</div><div class="metric-note">Incluye descendientes</div></div>
+            <div class="metric-card"><div class="metric-label">Bridge · commit privado</div><div id="mssr-resource-bridge" class="metric-value">—</div><div class="metric-note">Proceso servidor</div></div>
+          </div>
+          <div id="mssr-resource-detail" class="metric-note">Muestra de recursos no disponible. Commit privado no equivale a RAM residente.</div>
+          <div class="metric-note" style="margin-top:12px"><strong>Historial de memoria</strong> · RAM física libre y commit privado por grupo (no sumar).</div>
+          <div id="mssr-resource-trend-summary" class="metric-note">Todavía no hay muestras históricas.</div>
+          <div id="mssr-resource-trend"></div>
+          <div class="metric-note">Una muestra por timestamp; los huecos indican datos no observados. Eje temporal real, sin interpolar huecos mayores a 7,5 minutos. Historial limitado a 96 snapshots de salud.</div>
         </div>
       </article>
 

@@ -1,3 +1,4 @@
+import { waitIsolatedHttpReady } from "./wait-isolated-http-ready.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -14,6 +15,13 @@ const tokenPath = path.join(dataDir, "mssr-ingest.token");
 let bridge = null;
 let bridgeStderr = "";
 let smokeOutput = "";
+let phase = "setup";
+let phaseStartedAt = performance.now();
+function beginPhase(name) {
+  console.error(`[bridge-http-isolated] ${phase} completed in ${Math.round(performance.now() - phaseStartedAt)}ms`);
+  phase = name;
+  phaseStartedAt = performance.now();
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -28,17 +36,8 @@ async function reserveLoopbackPort() {
   });
 }
 
-async function waitUntilReady(baseUrl, timeoutMs = 45_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (bridge.exitCode !== null) break;
-    try {
-      const response = await fetch(`${baseUrl}/readyz`, { signal: AbortSignal.timeout(1_000) });
-      if (response.ok && await response.text() === "ready") return;
-    } catch {}
-    await sleep(100);
-  }
-  throw new Error(`isolated candidate HTTP server did not become ready: ${bridgeStderr.slice(-4_000)}`);
+async function waitUntilReady(baseUrl) {
+  return waitIsolatedHttpReady({child:bridge,baseUrl,label:"isolated HTTP",diagnostics:()=>bridgeStderr.slice(-4000)});
 }
 
 function runSmoke(baseUrl) {
@@ -46,6 +45,7 @@ function runSmoke(baseUrl) {
   return new Promise((resolve, reject) => {
     const child = spawn("powershell.exe", [
       "-NoProfile", "-File", scriptPath, "-BaseUrl", baseUrl,
+      "-RuntimeDataRoot", temp, "-ExpectedServerVersion", packageJson.version,
     ], {
       cwd: temp,
       env: process.env,
@@ -92,22 +92,50 @@ try {
   });
   bridge.stderr.on("data", (chunk) => { bridgeStderr += String(chunk); });
 
+  beginPhase("transport readiness");
   await waitUntilReady(baseUrl);
+  beginPhase("status");
   const statusResponse = await fetch(`${baseUrl}/status`, { signal: AbortSignal.timeout(2_000) });
   assert.equal(statusResponse.ok, true, "isolated candidate /status must respond");
   const status = await statusResponse.json();
   assert.equal(status.server?.version, packageJson.version, "isolated HTTP process must report this worktree's package version");
+  beginPhase("metrics initialization");
   const metricsStatusResponse = await fetch(`${baseUrl}/api/metrics/status`, { signal: AbortSignal.timeout(2_000) });
   assert.equal(metricsStatusResponse.ok, true, "isolated HTTP process must initialize its temporary metrics schema");
 
+  beginPhase("host resources persisted projection");
+  let runtimeReport;
+  const resourceDeadline = Date.now() + 20_000;
+  while (Date.now() < resourceDeadline) {
+    const response = await fetch(`${baseUrl}/api/mssr/runtime-health`, { signal: AbortSignal.timeout(2000) });
+    assert.equal(response.ok, true);
+    runtimeReport = await response.json();
+    if (runtimeReport.latest?.resources) break;
+    await sleep(250);
+  }
+  const resources = runtimeReport?.latest?.resources;
+  assert.equal(resources?.schemaVersion, 1, "runtime-health must include a resource observation");
+  assert.equal(resources.advisoryOnly, true);
+  assert.ok(resources.physicalTotalBytes > 0);
+  assert.ok(resources.physicalFreeBytes >= 0 && resources.physicalFreeBytes <= resources.physicalTotalBytes);
+  if (process.platform === "win32") {
+    assert.equal(resources.status, "ready", "Windows resource collector must return observed groups: " + JSON.stringify({failureReason:resources.failureReason,collectionMs:resources.collectionMs}));
+    assert.ok(resources.groups.some(group => group.group === "bridge"), "isolated server must measure its own process");
+  }
+  const savedRuntime = JSON.parse(await fs.readFile(env.BRIDGE_MCP_RUNTIME_HEALTH_PATH, "utf8"));
+  assert.deepEqual(savedRuntime.snapshots.at(-1).resources, resources);
+  console.log(JSON.stringify({resourceProjection:resources.status,groups:resources.groups.length,collectionMs:resources.collectionMs,resourceBytes:Buffer.byteLength(JSON.stringify(resources)),storeVerified:true}));
+  beginPhase("PowerShell smoke");
   const result = await runSmoke(baseUrl);
   if (result.code !== 0) {
     throw new Error(`candidate HTTP smoke failed (exit=${result.code}, signal=${result.signal ?? "none"}):\n${smokeOutput.slice(-8_000)}\nBridge stderr:\n${bridgeStderr.slice(-4_000)}`);
   }
+  beginPhase("completed");
   process.stdout.write(smokeOutput);
   console.log(`[bridge-http-isolated] PASS version=${status.server.version} boot=${status.runtimeBootId} data=temporary`);
 } catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+  console.error(`[bridge-http-isolated] ${phase} failed after ${Math.round(performance.now() - phaseStartedAt)}ms: ${error instanceof Error ? error.message : String(error)}`);
+  if (bridgeStderr) console.error(bridgeStderr.slice(-4000));
   process.exitCode = 1;
 } finally {
   if (bridge && bridge.exitCode === null) {

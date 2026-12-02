@@ -172,14 +172,14 @@ function decodeImage(input: ImageInput): DecodedImage {
   };
 }
 
-async function attachLocalImages(args: { items: LocalImageInput[] }) {
+export async function attachLocalImages(args: { items: LocalImageInput[] }, limits = { perImage: MAX_ATTACH_IMAGE_BYTES, total: MAX_ATTACH_TOTAL_BYTES }) {
   const resolved = await Promise.all(args.items.map(async (input) => {
     const filePath = resolveToolPath(input.path, { access: "read" });
     const stat = await fs.stat(filePath);
     if (!stat.isFile()) throw new Error(`Image path is not a file: ${filePath}`);
     if (stat.size <= 0) throw new Error(`Image file is empty: ${filePath}`);
-    if (stat.size > MAX_ATTACH_IMAGE_BYTES) {
-      throw new Error(`Image exceeds the ${MAX_ATTACH_IMAGE_BYTES} byte attachment limit: ${filePath}`);
+    if (stat.size > limits.perImage) {
+      throw new Error(`Image exceeds the ${limits.perImage} byte attachment limit: ${filePath}`);
     }
     return { input, filePath, stat };
   }));
@@ -187,8 +187,8 @@ async function attachLocalImages(args: { items: LocalImageInput[] }) {
   const uniquePaths = new Set(resolved.map((item) => item.filePath.toLowerCase()));
   if (uniquePaths.size !== resolved.length) throw new Error("Batch contains duplicate image paths");
   const totalBytes = resolved.reduce((sum, item) => sum + item.stat.size, 0);
-  if (totalBytes > MAX_ATTACH_TOTAL_BYTES) {
-    throw new Error(`Image batch exceeds the ${MAX_ATTACH_TOTAL_BYTES} byte attachment limit`);
+  if (totalBytes > limits.total) {
+    throw new Error(`Image batch exceeds the ${limits.total} byte attachment limit`);
   }
 
   const attached = [];

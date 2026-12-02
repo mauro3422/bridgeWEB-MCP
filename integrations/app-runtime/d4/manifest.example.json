@@ -1,0 +1,109 @@
+{
+  "schema": "mauroprime-app-manifest-v2",
+  "apps": [
+    {
+      "id": "component-lab",
+      "title": "Component Lab",
+      "description": "Datos sintéticos de prueba · no telemetría real",
+      "components": [
+        {
+          "id": "requests",
+          "kind": "metric",
+          "title": "Solicitudes",
+          "value": "128",
+          "detail": "Ejemplo"
+        },
+        {
+          "id": "completion",
+          "kind": "progress",
+          "title": "Progreso",
+          "value": 75
+        },
+        {
+          "id": "timeline",
+          "kind": "chart",
+          "style": "line",
+          "title": "Actividad de ejemplo",
+          "unit": "eventos",
+          "points": [
+            {
+              "label": "Lun",
+              "value": 12
+            },
+            {
+              "label": "Mar",
+              "value": 18
+            },
+            {
+              "label": "Mié",
+              "value": 8
+            },
+            {
+              "label": "Jue",
+              "value": 24
+            },
+            {
+              "label": "Vie",
+              "value": 32
+            }
+          ]
+        },
+        {
+          "id": "workers",
+          "kind": "status",
+          "title": "Servicios simulados",
+          "items": [
+            {
+              "label": "HTTP",
+              "state": "ready"
+            },
+            {
+              "label": "Worker",
+              "state": "pending"
+            },
+            {
+              "label": "Túnel",
+              "state": "ready"
+            }
+          ]
+        },
+        {
+          "id": "tasks",
+          "kind": "table",
+          "title": "Tareas de ejemplo",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Tarea"
+            },
+            {
+              "key": "duration",
+              "label": "Duración (ms)"
+            },
+            {
+              "key": "state",
+              "label": "Estado"
+            }
+          ],
+          "rows": [
+            {
+              "name": "Validación",
+              "duration": 12,
+              "state": "Lista"
+            },
+            {
+              "name": "Recuperación",
+              "duration": 42,
+              "state": "Lista"
+            },
+            {
+              "name": "Proyección",
+              "duration": 28,
+              "state": "Pendiente"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

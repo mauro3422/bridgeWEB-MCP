@@ -1,0 +1,145 @@
+{
+  "schema": "geometry-workspace-stable-baseline-v1",
+  "label": "B9.3",
+  "version": "1.8.3",
+  "humanAccepted": true,
+  "acceptanceScope": "User accepted visual experience of cube in ChatGPT 2026-12-02; not universal mesh/host coverage",
+  "traceId": "mssr-20261202201818-48049e56-6b5",
+  "activationTrace": "mssr-20261202194859-90bd16cd-5d0",
+  "primaryUri": "ui://mauroprime/geometry-workspace/v2.html",
+  "legacyUri": "ui://mauroprime/geometry-workspace/v1.html",
+  "files": [
+    {
+      "name": "viewer.ts.snapshot",
+      "source": "src/geometry-lab/viewer.ts",
+      "bytes": 27252,
+      "sha256": "ba1ad7474ef20a24fc7f52b81ed6559e431547a18f80221e2ee04baaefc02084"
+    },
+    {
+      "name": "viewer.js.snapshot",
+      "source": "dist/geometry-lab/viewer.js",
+      "bytes": 27259,
+      "sha256": "625e8fd2e4accb0b9cea9ad10fe162a80663b98488544bd26d3997e6c96713f3"
+    },
+    {
+      "name": "viewer-depth.ts.snapshot",
+      "source": "src/geometry-lab/viewer-depth.ts",
+      "bytes": 7392,
+      "sha256": "ac0e62d41e5d02968ea13f0c6f6a9be180d78d771d1a8a203140f058bf6c886c"
+    },
+    {
+      "name": "viewer-depth.js.snapshot",
+      "source": "dist/geometry-lab/viewer-depth.js",
+      "bytes": 7395,
+      "sha256": "dc318b14572784ff813065b77ee818788272b84f969780add7c2c2c34aaa03a6"
+    },
+    {
+      "name": "viewer-transform.ts.snapshot",
+      "source": "src/geometry-lab/viewer-transform.ts",
+      "bytes": 4620,
+      "sha256": "7a65e6ece738bb010d0d8f7ddc03ba68676f8a8795f0106fc2e6b46961e38442"
+    },
+    {
+      "name": "viewer-transform.js.snapshot",
+      "source": "dist/geometry-lab/viewer-transform.js",
+      "bytes": 4623,
+      "sha256": "d533f0d439d0466df14bd2651f0ac06e48c50d3b2b4772cc6892c390dfbe8b4b"
+    },
+    {
+      "name": "viewer-pointer-menu.ts.snapshot",
+      "source": "src/geometry-lab/viewer-pointer-menu.ts",
+      "bytes": 4465,
+      "sha256": "d19c7c9ed36fd304428705775ec12daae50b14cdcaa860e37afbef009e45ff45"
+    },
+    {
+      "name": "viewer-pointer-menu.js.snapshot",
+      "source": "dist/geometry-lab/viewer-pointer-menu.js",
+      "bytes": 4468,
+      "sha256": "f5bee1a5b3203b2ff6ab18380fe04bf8dbe837f8f56d4b9faf1fe0b8aed9196a"
+    },
+    {
+      "name": "viewer-selection.ts.snapshot",
+      "source": "src/geometry-lab/viewer-selection.ts",
+      "bytes": 3865,
+      "sha256": "fab780c430d42927e924de52b1a638a2c0db5dd1eac8b8d46d7a55ba2a13ae52"
+    },
+    {
+      "name": "viewer-selection.js.snapshot",
+      "source": "dist/geometry-lab/viewer-selection.js",
+      "bytes": 3868,
+      "sha256": "d25adfe695a9f675d238cd307899221c90dd74bf442ad65319ff646c93f18e5a"
+    },
+    {
+      "name": "viewer-styles.ts.snapshot",
+      "source": "src/geometry-lab/viewer-styles.ts",
+      "bytes": 7869,
+      "sha256": "fea14a49b823d025a49209a1939867a6665367d79197aca218425d264f57ceee"
+    },
+    {
+      "name": "viewer-styles.js.snapshot",
+      "source": "dist/geometry-lab/viewer-styles.js",
+      "bytes": 7872,
+      "sha256": "4d73243f385c31e789c66ddfa21889609c53a2495dc529ba570a6be493da0a14"
+    },
+    {
+      "name": "workspace.ts.snapshot",
+      "source": "src/geometry-lab/workspace.ts",
+      "bytes": 6325,
+      "sha256": "fda6f9e915b2ddf6f30edad0584caf1b1c9961e2b6d6052f3b4cd7dca9a49ffa"
+    },
+    {
+      "name": "workspace.js.snapshot",
+      "source": "dist/geometry-lab/workspace.js",
+      "bytes": 7222,
+      "sha256": "b3c8068e4c51182eba5eb1d53c2e6d5ca88306b4f7beef3df36c09e19aac578e"
+    },
+    {
+      "name": "test-geometry-workspace.mjs.snapshot",
+      "source": "scripts/test-geometry-workspace.mjs",
+      "bytes": 4341,
+      "sha256": "ab72fcd480797170cb1b2b5ef5d7a5436413c2b9679f3e2fefec5139ff77da53"
+    },
+    {
+      "name": "test-geometry-workspace-browser.mjs.snapshot",
+      "source": "scripts/test-geometry-workspace-browser.mjs",
+      "bytes": 35298,
+      "sha256": "5556a3c60fe4e854ca3ce7ff7c3eae1b1264616475856fed237dedfb8bba13d3"
+    },
+    {
+      "name": "test-geometry-workspace-orbit.mjs.snapshot",
+      "source": "scripts/test-geometry-workspace-orbit.mjs",
+      "bytes": 3507,
+      "sha256": "d55ca88440b87440d8e1e56df83aa31102a119f7b55881bab26e60376b5ccd34"
+    },
+    {
+      "name": "test-geometry-workspace-occlusion.mjs.snapshot",
+      "source": "scripts/test-geometry-workspace-occlusion.mjs",
+      "bytes": 5081,
+      "sha256": "eaf11f04dc924083fb9bd6034934a669d0dc3b80f2b32aeca42bc8d092008027"
+    },
+    {
+      "name": "test-geometry-workspace-perspective.mjs.snapshot",
+      "source": "scripts/test-geometry-workspace-perspective.mjs",
+      "bytes": 4049,
+      "sha256": "8f8e91a27d08913c02f12d9ab9dce64149e54d8038d07737fa89bd183b067932"
+    },
+    {
+      "name": "test-mcp-apps-isolated.mjs.snapshot",
+      "source": "scripts/test-mcp-apps-isolated.mjs",
+      "bytes": 14379,
+      "sha256": "dbeeea2638f223b04e7a6fbd644fef3a11245b7c95570db042a855689956e2a0"
+    },
+    {
+      "name": "CubeGrid.json",
+      "source": "D:/Dev/blender-mcp/.mssr/runtime/geometry-lab-b9-FieyjQ/CubeGrid.json",
+      "bytes": 18900,
+      "sha256": "190bd4a2d940add8fe91e8501f4cc071b1ee54412caf5e27b9de9076bf65100b"
+    },
+    {
+      "name": "workspace.mcp.html",
+      "source": "assembled live resource",
+      "bytes": 54164,
+      "sha256": "a459fc53e2d8fea439dbed300794056c3465f5a018049fe6e7b9ff0f14b018be"
+    }
+  ]
+}

@@ -32,6 +32,7 @@ import {
   type MssrTelemetryEnvelope,
 } from "@mauroprime/mssr";
 import { SERVER_NAME, SERVER_VERSION } from "./config.js";
+import { measureRuntimeSync } from "./runtime-stall-diagnostics.js";
 import { getPendingTraceToolRowsSince, getTraceToolEvidence, resolveObservedTraceContext } from "./metrics.js";
 import {
   closeObservabilityPersistenceForTests,
@@ -147,6 +148,7 @@ type MssrStoredEvent = {
 };
 
 export type PersistedMssrTraceState = {
+  userCorrections?: number;
   traceId: string;
   workflowKey: string;
   stage: string;
@@ -313,6 +315,38 @@ export function recordMssrProjectContextSelection(args: {
   });
 }
 
+// Counts are cumulative per trace. Legacy zero without presence evidence is ambiguous.
+function observedCorrectionCount(event: MssrStoredEvent): number | undefined {
+  const value = event.details.userCorrections;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 100) return undefined;
+  const observed = event.details.userCorrectionsObserved;
+  return observed === true || (observed === undefined && value > 0) ? value : undefined;
+}
+
+function maxObservedCorrections(events: readonly MssrStoredEvent[]): number | undefined {
+  let count: number | undefined;
+  for (const event of events) {
+    const value = observedCorrectionCount(event);
+    if (value !== undefined) count = Math.max(count ?? 0, value);
+  }
+  return count;
+}
+
+function correctionCoverage(events: readonly MssrStoredEvent[], traceIds: ReadonlySet<string>) {
+  const counts = new Map<string, number>();
+  for (const event of events) {
+    if (!traceIds.has(event.traceId)) continue;
+    const value = observedCorrectionCount(event);
+    if (value !== undefined) counts.set(event.traceId, Math.max(counts.get(event.traceId) ?? 0, value));
+  }
+  return {
+    userCorrections: counts.size ? [...counts.values()].reduce((sum, value) => sum + value, 0) : null,
+    userCorrectionsObservedTraces: counts.size,
+    userCorrectionsUnknownTraces: traceIds.size - counts.size,
+    userCorrectionsCoverage: rate(counts.size, traceIds.size),
+  };
+}
+
 export function recordMssrLearningDigest(args: {
   traceId: string;
   caller?: string;
@@ -467,7 +501,7 @@ export function distillMssrLearningDigest(traceId: string): MssrStoredEvent | nu
       persisted: typeof outcomeEvent.details.persisted === "boolean"
         ? outcomeEvent.details.persisted
         : latestPersistence?.details.persisted === true || latestPersistence?.ok === true,
-      userCorrections: typeof outcomeEvent.details.userCorrections === "number" ? outcomeEvent.details.userCorrections : 0,
+      userCorrections: maxObservedCorrections(events),
     },
   });
   return recordMssrLearningDigest({ traceId, caller: outcomeEvent.caller, digest });
@@ -1290,7 +1324,8 @@ export function recordMssrCheckpoint(args: {
       status: args.status,
       completedPhases: args.completedPhases ?? [],
       contextSources: args.contextSources ?? [],
-      userCorrections: args.userCorrections ?? 0,
+      userCorrectionsObserved: args.userCorrections !== undefined,
+      ...(args.userCorrections !== undefined ? { userCorrections: args.userCorrections } : {}),
       verificationPassed: args.verificationPassed,
       persisted: args.persisted,
       primarySkill,
@@ -1337,7 +1372,11 @@ function decodeRow(row: JsonRecord): MssrStoredEvent {
   };
 }
 
-export function readPersistedMssrTraceState(traceId: string): PersistedMssrTraceState | null {
+export function readPersistedMssrTraceState(traceId: string, observedContext?: ReturnType<typeof resolveObservedTraceContext>): PersistedMssrTraceState | null {
+  return measureRuntimeSync("sqlite.trace-state", () => readPersistedMssrTraceStateInner(traceId, observedContext));
+}
+
+function readPersistedMssrTraceStateInner(traceId: string, observedContext?: ReturnType<typeof resolveObservedTraceContext>): PersistedMssrTraceState | null {
   if (!validTraceId(traceId)) return null;
   const events = readMssrStoredTraceEvents(traceId, 1000);
   const routes = events.filter((event) => event.eventType === "route_planned");
@@ -1405,7 +1444,7 @@ export function readPersistedMssrTraceState(traceId: string): PersistedMssrTrace
   const profile = latestRoute.details.agentProfile && typeof latestRoute.details.agentProfile === "object"
     ? latestRoute.details.agentProfile as JsonRecord
     : {};
-  const observedTraceContext = resolveObservedTraceContext(traceId);
+  const observedTraceContext = observedContext ?? resolveObservedTraceContext(traceId);
   const taskIdentity = traceTaskIdentity(events);
   return {
     traceId,
@@ -1427,6 +1466,7 @@ export function readPersistedMssrTraceState(traceId: string): PersistedMssrTrace
     loadedSkills: [...loadedSkills].sort(),
     requiredPhases: [...requiredPhases].sort(),
     completedPhases: [...completedPhases].sort(),
+    userCorrections: maxObservedCorrections(events),
     routeCount: routes.length,
     closed: Boolean(latestOutcome && Date.parse(latestOutcome.occurredAt) >= Date.parse(latestRoute.occurredAt)),
     maintenanceRequired,
@@ -1446,6 +1486,10 @@ export function findPersistedMssrTraceCandidates(args: {
   maxAgeMs?: number;
   limit?: number;
 }): PersistedMssrTraceState[] {
+  return measureRuntimeSync("sqlite.trace-candidates", () => findPersistedMssrTraceCandidatesInner(args));
+}
+
+function findPersistedMssrTraceCandidatesInner(args: Parameters<typeof findPersistedMssrTraceCandidates>[0]): PersistedMssrTraceState[] {
   const database = getDb();
   const maxAgeMs = Math.max(60_000, Math.min(24 * 60 * 60 * 1_000, args.maxAgeMs ?? 2 * 60 * 60 * 1_000));
   const limit = Math.max(1, Math.min(32, args.limit ?? 8));
@@ -1481,7 +1525,12 @@ export function findPersistedMssrTraceCandidates(args: {
   const candidates: PersistedMssrTraceState[] = [];
   for (const row of rows) {
     if (typeof row.trace_id !== "string") continue;
-    const state = readPersistedMssrTraceState(row.trace_id);
+    // Session ownership comes from the latest metric/overlay, not the event
+    // history. Reject an exact-session mismatch before decoding the trace.
+    const observedContext = sessionKey && sessionKey !== "unknown"
+      ? resolveObservedTraceContext(row.trace_id) : undefined;
+    if (observedContext && observedContext.sessionKey !== sessionKey) continue;
+    const state = readPersistedMssrTraceState(row.trace_id, observedContext);
     if (!state || state.closed || Date.now() - state.updatedAt > maxAgeMs) continue;
     if (caller && caller !== "other" && state.caller !== caller) continue;
     if (sessionKey && sessionKey !== "unknown" && state.sessionKey !== sessionKey) continue;
@@ -1521,7 +1570,30 @@ function summarizeContextAssembly(events: MssrStoredEvent[]) {
   // infer bootstrap overflow once the authoritative aggregate exists.
   const assemblies = events.filter((event) => event.eventType === "context_assembly");
   const latestAssemblyByTrace = new Map<string, MssrStoredEvent>();
-  for (const event of assemblies) latestAssemblyByTrace.set(event.traceId, event);
+  // Keep page snapshots separate from cumulative measured envelope cost.
+  const emptyBootstrapCost = () => ({
+    pages: 0, comparablePages: 0, responseChars: 0, proceduralChars: 0, otherResponseChars: 0,
+  });
+  const bootstrapCost = emptyBootstrapCost();
+  const bootstrapCostByTrace = new Map<string, ReturnType<typeof emptyBootstrapCost>>();
+  for (const event of assemblies) {
+    latestAssemblyByTrace.set(event.traceId, event);
+    const cost = bootstrapCostByTrace.get(event.traceId) ?? emptyBootstrapCost();
+    const response = event.details.responseChars;
+    const procedural = event.details.deliveredContextChars;
+    for (const target of [bootstrapCost, cost]) {
+      target.pages += 1;
+      if (typeof response === "number" && Number.isFinite(response) && response > 0
+        && typeof procedural === "number" && Number.isFinite(procedural)
+        && procedural >= 0 && procedural <= response) {
+        target.comparablePages += 1;
+        target.responseChars += response;
+        target.proceduralChars += procedural;
+        target.otherResponseChars += response - procedural;
+      }
+    }
+    bootstrapCostByTrace.set(event.traceId, cost);
+  }
   const byTrace = new Map<string, {
     traceId: string;
     latestAt: string;
@@ -1784,6 +1856,7 @@ function summarizeContextAssembly(events: MssrStoredEvent[]) {
     loadEvents: loads.length,
     bootstrapEvents: assemblies.length,
     bootstrapTelemetryTraces: latestAssemblyByTrace.size,
+    bootstrapCost,
     legacySkillLoadOnlyTraces: new Set(loads.filter((event) => !latestAssemblyByTrace.has(event.traceId)).map((event) => event.traceId)).size,
     selectiveLoads: loads.filter((event) => event.details.contentMode === "selective").length,
     fullLoads: loads.filter((event) => event.details.contentMode === "full").length,
@@ -1826,6 +1899,7 @@ function summarizeContextAssembly(events: MssrStoredEvent[]) {
         skippedForBudgetLoads: trace.skippedForBudgetLoads,
         duplicateCharsAvoided: trace.duplicateCharsAvoided,
         bootstrapObserved: trace.bootstrapObserved,
+        bootstrapCost: bootstrapCostByTrace.get(trace.traceId) ?? emptyBootstrapCost(),
         requestedContextChars: trace.requestedContextChars,
         deliveredContextChars: trace.deliveredContextChars,
         responseChars: trace.responseChars,
@@ -2390,7 +2464,7 @@ function summary(days: number, scope: MssrObservatoryScope, dashboardProjection 
     }))
     .sort((a, b) => b.outcomes - a.outcomes || a.name.localeCompare(b.name));
   const contextSources = events.flatMap((event) => Array.isArray(event.details.contextSources) ? event.details.contextSources.filter((item): item is string => typeof item === "string") : []);
-  const userCorrections = events.reduce((total, event) => total + (typeof event.details.userCorrections === "number" ? event.details.userCorrections : 0), 0);
+  const corrections = correctionCoverage(events, traceIdsWithRoutes);
   const structuredRoutes = routes.filter((event) => event.classificationMode === "structured-semantic").length;
   const orphanLoads = loads.filter((event) => !traceIdsWithRoutes.has(event.traceId)).length;
 
@@ -2912,7 +2986,7 @@ function summary(days: number, scope: MssrObservatoryScope, dashboardProjection 
       averageReminderIdleMs: reminderIdleValues.length > 0
         ? Math.round(reminderIdleValues.reduce((total, value) => total + value, 0) / reminderIdleValues.length)
         : null,
-      userCorrections: profileEvents.reduce((total, event) => total + (typeof event.details.userCorrections === "number" ? event.details.userCorrections : 0), 0),
+      ...correctionCoverage(profileEvents, profileTraceIds),
       ...profileExecution,
     };
   }).sort((a, b) => b.routedTraces - a.routedTraces
@@ -3041,7 +3115,7 @@ function summary(days: number, scope: MssrObservatoryScope, dashboardProjection 
       intentCorrectionTraces: intentCorrectionTraceIds.size,
       intentCorrectionRecoveredTraces: intentCorrectionRecoveredTraceIds.size,
       intentCorrectionRecoveryRate: rate(intentCorrectionRecoveredTraceIds.size, intentCorrectionTraceIds.size),
-      userCorrections,
+      ...corrections,
     },
     intentAnalysis,
     contextAssembly,

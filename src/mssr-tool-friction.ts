@@ -97,6 +97,7 @@ export function buildBridgeToolFrictionProjection(
       observedAt: row.observedAt,
       ...(row.workflowKey ? { workflowKey: row.workflowKey } : {}),
       ...(row.traceId ? { traceId: row.traceId } : {}),
+      ...(row.taskKey ? { taskKey: row.taskKey } : {}),
       severity: "error",
     });
   }

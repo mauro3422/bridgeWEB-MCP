@@ -21,6 +21,7 @@ import {
   getRecentMetrics,
 } from "./metrics.js";
 import { queryMssrObservatory } from "./mssr-observatory.js";
+import { queryCodexObservationProjection } from "./codex-observation-projection.js";
 import type { ToolAuditView } from "./tool-audit.js";
 import { getSkillHealthReport } from "./skill-health.js";
 import { getProjectHealthReport } from "./project-health.js";
@@ -56,12 +57,13 @@ async function buildSnapshot() {
   const metrics = getMetricsDashboardSnapshot(12, "active");
   const mssrSummary = queryMssrObservatory({ kind: "summary", days: 30, scope: "active", dashboardProjection: true });
   const mssrRecent = queryMssrObservatory({ kind: "recent", days: 3, scope: "active", limit: 200, dashboardProjection: true });
-  const [projectHealth, skillHealth, runtimeHealth, workflowGuideCount, cachedInventory] = await Promise.all([
+  const [projectHealth, skillHealth, runtimeHealth, workflowGuideCount, cachedInventory, codexObservations] = await Promise.all([
     getProjectHealthReport(),
     getSkillHealthReport(),
     getRuntimeHealthReport(),
     countWorkflowGuides(),
     getContextInventoryState(),
+    queryCodexObservationProjection({ scope: "active", days: 30, limit: 12 }),
   ]);
 
   const inventoryDecision = contextInventoryRefreshDecision({
@@ -118,7 +120,7 @@ async function buildSnapshot() {
     errors: getMetricsErrors(20, "active"),
     timeline: getMetricsTimeline(500, "active"),
     toolAudit: getDefaultToolAudit({ view: "all", scope: "active", days: 30, limit: 200 }),
-    mssr: compactMssrSummaryForDashboard(mssrSummary),
+    mssr: { ...compactMssrSummaryForDashboard(mssrSummary), codexObservations },
     skillHealth,
     projectHealth,
     runtimeHealth,
@@ -150,7 +152,7 @@ async function handleRequest(
 ) {
   try {
     const value = type === "mssr-summary"
-      ? queryMssrObservatory({ kind: "summary", days: args.days, scope: args.scope, dashboardProjection: true }) as Record<string, unknown>
+      ? { ...queryMssrObservatory({ kind: "summary", days: args.days, scope: args.scope, dashboardProjection: true }), codexObservations: await queryCodexObservationProjection({ days: args.days, scope: args.scope, limit: 12 }) }
       : type === "tool-audit"
         ? getDefaultToolAudit({
             view: args.view ?? "all",

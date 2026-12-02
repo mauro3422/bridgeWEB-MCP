@@ -13,6 +13,8 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { SERVER_NAME, SERVER_VERSION } from "./config.js";
+import { trackRuntimeTool } from "./runtime-stall-diagnostics.js";
+import { serializeSkillContextPayload } from "./skill-context-response.js";
 import { createBridgeToolCallContext } from "./mcp-progress.js";
 import { beginToolMetric, classifyMssrRoutingStatus, classifyToolAuditError, extractToolResultMetric, finishToolMetric, type BridgeMetricProfile } from "./metrics.js";
 import {
@@ -25,6 +27,7 @@ import {
 } from "./notices.js";
 import { createDefaultToolRegistry } from "./tool-registry.js";
 import { createLocalFileResourceRegistry } from "./local-resource-registry.js";
+import { bridgeMcpAppResources, mcpAppStructuredContent } from "./mcp-app-resources.js";
 import {
   evaluatePreparedBridgeArchitectureImpact,
   prepareBridgeArchitectureImpactHostAdoption,
@@ -130,7 +133,7 @@ function validSupplementalContent(value: unknown): value is BridgeSupplementalCo
   }
   return false;
 }
-function toolContent(data: JsonValue | unknown, delivery?: BridgeNoticeDeliveryBatch) {
+function toolContent(data: JsonValue | unknown, delivery?: BridgeNoticeDeliveryBatch, toolName?: string) {
   let payload = data;
   let images: BridgeImageAttachment[] = [];
   let supplemental: BridgeSupplementalContent[] = [];
@@ -175,11 +178,13 @@ function toolContent(data: JsonValue | unknown, delivery?: BridgeNoticeDeliveryB
   }
 
   const content: ToolContentPart[] = [
-    { type: "text", text: JSON.stringify(payload, null, 2) },
+    { type: "text", text: toolName === "skill_bootstrap" || toolName === "skill_context_next"
+      ? serializeSkillContextPayload(payload) : JSON.stringify(payload, null, 2) },
     ...images,
     ...supplemental,
   ];
-  return { content };
+  const structuredContent = mcpAppStructuredContent(toolName, payload);
+  return { content, ...(structuredContent ? { structuredContent } : {}) };
 }
 
 function toolRecoveryActions(toolName: string, error: string | undefined, toolSchema?: BridgeToolSchema): BridgeNoticeAction[] {
@@ -462,8 +467,10 @@ function metricProfile(
   const effectiveToolName = delegated.toolName;
   const effectiveArgs = delegated.args;
   const isNewRoute = profiledMssrTools.has(effectiveToolName) && typeof effectiveArgs.task === "string";
-  const traceId = typeof effectiveArgs.traceId === "string"
-    ? effectiveArgs.traceId
+  const delegatedObservatory = effectiveToolName === "mssr_observatory_query" && toolName !== effectiveToolName;
+  const metricTraceArgument = delegatedObservatory ? args.traceId : effectiveArgs.traceId;
+  const traceId = typeof metricTraceArgument === "string"
+    ? metricTraceArgument
     : isNewRoute ? undefined : traceSnapshot.traceId ?? undefined;
   return {
     traceId,
@@ -667,7 +674,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
   });
 
   const listResources = async () => ({
-    resources: (localResources?.list() ?? []).map((resource) => ({
+    resources: [...bridgeMcpAppResources.list(), ...(localResources?.list() ?? []).map((resource) => ({
       uri: resource.uri,
       name: resource.name,
       description: resource.description,
@@ -678,9 +685,12 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
         priority: 0.9,
         lastModified: resource.modifiedAt,
       },
-    })),
+    }))],
   });
   const readResource = async (request: { params: { uri: string } }) => {
+    const app = bridgeMcpAppResources.read(request.params.uri);
+    if (app) return { contents: [app] };
+    if (request.params.uri.startsWith("ui://")) throw new McpError(ErrorCode.InvalidParams, "Unknown MCP App resource.");
     if (!localResources) throw new McpError(ErrorCode.InvalidParams, "Deferred MCP resource reads require a stateful session; modern stateless MCP returns embedded resources instead.");
     return { contents: [await localResources.read(request.params.uri)] };
   };
@@ -708,6 +718,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
     };
   }, extra?: { sendNotification?: (notification: { method: "notifications/progress"; params: { progressToken: string | number; progress: number; total: number; message: string } }) => Promise<void> }) => {
     const name = request.params.name;
+    return trackRuntimeTool(modularToolRegistry.tools.some(tool => tool.name === name) ? name : "unknown-tool", async () => {
     const toolCallContext = createBridgeToolCallContext(request.params._meta, extra);
     const hostProfile = requestAgentProfile(request.params._meta, server.getClientVersion());
     const profiledArgs = withObservableAgentProfile(
@@ -719,7 +730,8 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
     const rawEffectiveCall = delegatedArgs(name, profiledArgs);
     const explicitControlTraceId = typeof profiledArgs.traceId === "string" && profiledArgs.traceId.trim()
       ? profiledArgs.traceId.trim()
-      : typeof rawEffectiveCall.args.traceId === "string" && rawEffectiveCall.args.traceId.trim()
+      : !(name !== rawEffectiveCall.toolName && rawEffectiveCall.toolName === "mssr_observatory_query")
+        && typeof rawEffectiveCall.args.traceId === "string" && rawEffectiveCall.args.traceId.trim()
         ? rawEffectiveCall.args.traceId.trim()
         : undefined;
     const explicitRootWorkflowKey = normalizeWorkflowKey(rawEffectiveCall.args.workflowKey)
@@ -803,11 +815,19 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
         ? requestedWorkflowKey
         : activeTraceWorkflowKey ?? requestedWorkflowKey;
     const resolvedCallProject = resolveProject(name, scopedArgs, hostProfile);
+    // A context load or route with an observed root is an explicit owner
+    // selection, even for non-start stages and an unchanged workflow key.
+    // Do not let a previously active project's trace migrate to that owner.
+    // Ordinary calls retain their existing trace/related-project semantics.
+    const routeOwnerProject = (effectiveCall.toolName === "project_context_load"
+      || effectiveCall.toolName === "skill_recommend"
+      || effectiveCall.toolName === "skill_route_plan"
+      || effectiveCall.toolName === "skill_bootstrap") ? observedProject : undefined;
     const project = explicitControlTraceId
       ? observedProject
-      : startsNewRoute || workflowOwnerChanged
+      : routeOwnerProject ?? (startsNewRoute || workflowOwnerChanged
         ? observedProject ?? pendingProject ?? resolvedCallProject
-        : activeTraceProject ?? resolvedCallProject ?? pendingProject;
+        : activeTraceProject ?? resolvedCallProject ?? pendingProject);
     const prepared = mssrTraceSession.prepare(name, scopedArgs, {
       caller: hostProfile.caller,
       sessionKey: hostProfile.sessionKey,
@@ -908,7 +928,8 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
           ? result.result as Record<string, unknown>
           : undefined;
         const traceIdFromResult = emittedTraceId(rawData);
-        if (!metric.traceId && traceIdFromResult) metric.traceId = traceIdFromResult.slice(0, 128);
+        // A delegated observatory result echoes its historical filter, not a newly emitted lifecycle trace.
+        if (!metric.traceId && traceIdFromResult && !(name !== effectivePrepared.toolName && effectivePrepared.toolName === "mssr_observatory_query")) metric.traceId = traceIdFromResult.slice(0, 128);
         const resultProfile = result.agentProfile ?? delegatedResult?.agentProfile;
         if (resultProfile && typeof resultProfile === "object" && !Array.isArray(resultProfile)) {
           const profile = resultProfile as Record<string, unknown>;
@@ -920,7 +941,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
       }
       const extracted = extractInternalNotices(rawData);
       for (const notice of extracted.notices) emitBridgeNotice(notice);
-      const preview = toolContent(extracted.payload);
+      const preview = toolContent(extracted.payload, undefined, name);
       const hasImages = preview.content.some((part) => part.type === "image");
       const outputChars = preview.content.reduce((total, part) => {
         if (part.type === "text") return total + part.text.length;
@@ -946,7 +967,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
           },
         );
       const deliveredPayload = withBridgeLatencyMetadata(name, extracted.payload, event.durationMs);
-      return toolContent(deliveredPayload, delivery);
+      return toolContent(deliveredPayload, delivery, name);
     };
 
     try {
@@ -1254,6 +1275,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
       }
       return complete({ error: message }, false, message);
     }
+    });
   };
 
   if (modern) server.setRequestHandler("tools/call", callTool);

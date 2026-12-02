@@ -4,12 +4,17 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { z } from "zod";
 import { DEFAULT_TIMEOUT_MS } from "../config.js";
 import { emitBridgeNotice } from "../notices.js";
+import { createWorkReceipt, updateWorkReceipt, recoverWorkReceipt, type WorkReceipt } from "./work-receipt.js";
 import type { BridgeToolModule } from "./types.js";
-import { appendBounded, assertCommandAllowed, classifyBackgroundActivity, fileExists, inspectProcessTree, resolveToolPath, runShellCommand, tailText, terminateProcessTree } from "./shared/process.js";
+import { appendBounded, captureSummary, assertCommandAllowed, classifyBackgroundActivity, fileExists, inspectProcessTree, resolveToolPath, runShellCommand, tailText, terminateProcessTree } from "./shared/process.js";
 
 const DONE_TTL_MS = 10 * 60_000;
 const MAX_RUN_MS = 24 * 60 * 60_000;
 const MAX_SYNC_WORK_MS = 60_000;
+const DEFAULT_OUTPUT_CHARS = 12_000;
+const MAX_OUTPUT_CHARS = 100_000;
+const outputLimitSchema = { type: "integer", minimum: 0, maximum: MAX_OUTPUT_CHARS, default: DEFAULT_OUTPUT_CHARS, description: "Combined stdout/stderr character budget. 0 returns only metadata; truncated streams are marked explicitly." } as const;
+const outputLimit = z.number().int().min(0).max(MAX_OUTPUT_CHARS).default(DEFAULT_OUTPUT_CHARS);
 const TRACE_ID_PATTERN = /^[A-Za-z0-9._:-]{6,128}$/;
 const TRACE_ID_INPUT_SCHEMA = { type: "string", pattern: "^[A-Za-z0-9._:-]{6,128}$" } as const;
 const optionalTraceId = z.string().regex(TRACE_ID_PATTERN).optional();
@@ -33,6 +38,8 @@ type TerminalSession = {
   child: ChildProcess;
   stdout: string;
   stderr: string;
+  stdoutCapturedChars: number;
+  stderrCapturedChars: number;
   stdoutBytes: number;
   stderrBytes: number;
   stdoutLines: number;
@@ -71,6 +78,36 @@ function isoOrNull(value: number | null): string | null {
   return value === null ? null : new Date(value).toISOString();
 }
 
+// Bound text at the caller-facing boundary, not at internal provider consumers.
+function boundedOutput(stdout: string, stderr: string, maxChars: number) {
+  const stderrLimit = Math.min(stderr.length, Math.max(Math.floor(maxChars / 2), maxChars - stdout.length));
+  const stdoutLimit = maxChars - stderrLimit;
+  const out = stdoutLimit === 0 ? "" : tailText(stdout, stdoutLimit);
+  const err = stderrLimit === 0 ? "" : tailText(stderr, stderrLimit);
+  return {
+    stdout: out,
+    stderr: err,
+    delivery: {
+      maxChars, mode: "tail", stdoutChars: out.length, stderrChars: err.length,
+      omittedStdoutChars: stdout.length - out.length,
+      omittedStderrChars: stderr.length - err.length,
+      truncated: out.length < stdout.length || err.length < stderr.length,
+    },
+  };
+}
+
+function projectSyncOutput(result: Record<string, unknown>, maxChars: number) {
+  const stdout = typeof result.stdout === "string" ? result.stdout : "";
+  const stderr = typeof result.stderr === "string" ? result.stderr : "";
+  const projected = boundedOutput(stdout, stderr, maxChars);
+  return {
+    ...result, ...projected,
+    ...(projected.delivery.truncated || (result.capture as { truncated?: boolean } | undefined)?.truncated ? {
+      outputRecovery: "Output preview is incomplete; for complete evidence from future commands use work_begin/terminal_start with an explicit logFile. Do not rerun a side-effecting command merely to recover output.",
+    } : {}),
+  };
+}
+
 function withSyncTimeoutRecovery(result: Record<string, unknown>) {
   if (result.timedOut !== true) return result;
   return {
@@ -105,10 +142,17 @@ async function prepareLogFile(logFile: string | undefined, resolvedCwd: string, 
   return resolved;
 }
 
+function appendSessionCapture(session: TerminalSession, stream: "stdout" | "stderr", chunk: Buffer | string) {
+  const text = chunk.toString();
+  if (stream === "stdout") session.stdoutCapturedChars += text.length;
+  else session.stderrCapturedChars += text.length;
+  session[stream] = appendBounded(session[stream], text);
+}
+
 function appendSessionLog(session: TerminalSession, chunk: Buffer | string) {
   if (!session.logFile) return;
   void fs.appendFile(session.logFile, chunk).catch((error: unknown) => {
-    session.stderr = appendBounded(session.stderr, `[bridge log write failed] ${error instanceof Error ? error.message : String(error)}\n`);
+    appendSessionCapture(session, "stderr", `[bridge log write failed] ${error instanceof Error ? error.message : String(error)}\n`);
   });
 }
 
@@ -154,8 +198,8 @@ function terminalSnapshot(session: TerminalSession, maxChars: number) {
       bufferedStdoutChars: session.stdout.length,
       bufferedStderrChars: session.stderr.length,
     },
-    stdout: tailText(session.stdout, maxChars),
-    stderr: tailText(session.stderr, maxChars),
+    capture: captureSummary(session.stdoutCapturedChars, session.stderrCapturedChars, session.stdout, session.stderr),
+    ...boundedOutput(session.stdout, session.stderr, maxChars),
   };
 }
 
@@ -282,8 +326,16 @@ async function terminalStart(args: TerminalStartArgs) {
   const resolvedCwd = resolveToolPath(args.cwd ?? ".");
   if (!(await fileExists(resolvedCwd))) throw new Error(`cwd does not exist: ${resolvedCwd}`);
   const id = `term_${Date.now()}_${++terminalCounter}`;
-  const child = spawn(cmd, { cwd: resolvedCwd, shell: true, windowsHide: true, env: process.env });
   const sessionLogFile = await prepareLogFile(args.logFile, resolvedCwd, id, cmd);
+  const receipt = await createWorkReceipt({id,traceId:args.traceId?.trim() || null,cwd:resolvedCwd,startedAt:new Date(startedNow).toISOString()});
+  const child = spawn(cmd, { cwd: resolvedCwd, shell: true, windowsHide: true, env: process.env });
+  let receiptWrite = Promise.resolve();
+  let receiptError = false;
+  const saveReceipt = (state: WorkReceipt["state"], completedAt: string | null = null, exitCode: number | null = null, signal: string | null = null) => {
+    const next = {...receipt,pid:child.pid ?? null,state,completedAt,exitCode,signal};
+    receiptWrite = receiptWrite.then(()=>updateWorkReceipt(next)).catch(()=>{receiptError=true;});
+    return receiptWrite;
+  };
   const timeoutMs = args.timeoutMs === undefined ? null : clampMs(args.timeoutMs, DEFAULT_TIMEOUT_MS, 1000, MAX_RUN_MS);
   const timeoutAction = args.timeoutAction ?? "terminate";
   const cleanupAfterMs = clampMs(args.cleanupAfterMs, DONE_TTL_MS, 0, MAX_RUN_MS);
@@ -306,6 +358,8 @@ async function terminalStart(args: TerminalStartArgs) {
     child,
     stdout: "",
     stderr: "",
+    stdoutCapturedChars: 0,
+    stderrCapturedChars: 0,
     stdoutBytes: 0,
     stderrBytes: 0,
     stdoutLines: 0,
@@ -332,7 +386,7 @@ async function terminalStart(args: TerminalStartArgs) {
     session.lastProgressAt = now;
     session.stdoutBytes += chunk.byteLength;
     session.stdoutLines += (chunk.toString().match(/\n/g) ?? []).length;
-    session.stdout = appendBounded(session.stdout, chunk);
+    appendSessionCapture(session, "stdout", chunk);
     appendSessionLog(session, chunk);
   });
   child.stderr?.on("data", (chunk: Buffer) => {
@@ -341,12 +395,13 @@ async function terminalStart(args: TerminalStartArgs) {
     session.lastProgressAt = now;
     session.stderrBytes += chunk.byteLength;
     session.stderrLines += (chunk.toString().match(/\n/g) ?? []).length;
-    session.stderr = appendBounded(session.stderr, chunk);
+    appendSessionCapture(session, "stderr", chunk);
     appendSessionLog(session, chunk);
   });
   child.on("error", (error) => {
     session.completedAt = Date.now();
-    session.stderr = appendBounded(session.stderr, `[bridge process error] ${error.message}\n`);
+    void saveReceipt("spawn-error",new Date(session.completedAt).toISOString());
+    appendSessionCapture(session, "stderr", `[bridge process error] ${error.message}\n`);
     if (session.timeoutHandle) clearTimeout(session.timeoutHandle);
     session.timeoutHandle = null;
   });
@@ -354,13 +409,16 @@ async function terminalStart(args: TerminalStartArgs) {
     session.completedAt = Date.now();
     session.exitCode = code;
     session.signal = signal;
+    void saveReceipt("completed",new Date(session.completedAt).toISOString(),code,signal);
     if (session.timeoutHandle) clearTimeout(session.timeoutHandle);
     session.timeoutHandle = null;
     emitTerminalLifecycleNotice(session, "completed");
   });
   terminals.set(id, session);
+  const spawnReceiptWrite = saveReceipt("spawned");
   emitTerminalLifecycleNotice(session, "started");
-  return { id, command: cmd, cwd: resolvedCwd, pid: child.pid ?? null, logFile: session.logFile, timeoutMs, timeoutAction };
+  await spawnReceiptWrite;
+  return { id, command: cmd, cwd: resolvedCwd, pid: child.pid ?? null, logFile: session.logFile, timeoutMs, timeoutAction, receiptPersisted: !receiptError };
 }
 
 function getTerminal(id: string): TerminalSession {
@@ -385,8 +443,11 @@ function terminalWrite(id: string, input: string) {
 }
 
 async function terminalRead(id: string, maxChars: number) {
-  const session = getTerminal(id);
-  return await terminalDeepSnapshot(session, maxChars);
+  const session = terminals.get(id);
+  if (session) return await terminalDeepSnapshot(session, maxChars);
+  const recovered = await recoverWorkReceipt(id);
+  if (recovered) return recovered;
+  return await terminalDeepSnapshot(getTerminal(id), maxChars);
 }
 
 async function terminalStop(id: string) {
@@ -435,23 +496,23 @@ export function terminalList() {
 export const processToolModule: BridgeToolModule = {
   name: "process",
   tools: [
-    { name: "run_command", description: "Run one predictably short shell command synchronously in a cwd with timeout and captured stdout/stderr. Shell syntax follows the OS default; on Windows Node normally uses ComSpec/cmd.exe, so invoke powershell.exe or pwsh explicitly for PowerShell-only syntax. The result reports the resolved shell. For builds, test suites, installs, network work, or anything with uncertain duration, prefer work_begin/terminal_start so progress stays inspectable and one MCP request is not held open. A real synchronous timeout returns structured recovery guidance instead of encouraging an unchanged retry. Accepts optional traceId control metadata for explicit MSSR correlation across projects or processes.", inputSchema: { type: "object", properties: { command: { type: "string" }, cwd: { type: "string" }, timeoutMs: { type: "number", default: DEFAULT_TIMEOUT_MS }, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["command"], additionalProperties: false } },
+    { name: "run_command", description: "Run one predictably short shell command synchronously in a cwd with timeout and captured stdout/stderr. Shell syntax follows the OS default; on Windows Node normally uses ComSpec/cmd.exe, so invoke powershell.exe or pwsh explicitly for PowerShell-only syntax. The result reports the resolved shell. For builds, test suites, installs, network work, or anything with uncertain duration, prefer work_begin/terminal_start so progress stays inspectable and one MCP request is not held open. A real synchronous timeout returns structured recovery guidance instead of encouraging an unchanged retry. Accepts optional traceId control metadata for explicit MSSR correlation across projects or processes.", inputSchema: { type: "object", properties: { command: { type: "string" }, cwd: { type: "string" }, timeoutMs: { type: "number", default: DEFAULT_TIMEOUT_MS }, maxChars: outputLimitSchema, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["command"], additionalProperties: false } },
     { name: "terminal_start", description: "Start non-blocking persistent terminal work and return a session id immediately. terminal_start keeps backward-compatible hard timeout behavior by default (timeoutAction=terminate); set observe to make the timeout advisory. Inspect one session deeply with terminal_read before deciding whether to stop it.", inputSchema: { type: "object", properties: { command: { type: "string" }, cwd: { type: "string" }, name: { type: "string" }, logFile: { type: "string" }, timeoutMs: { type: "number", minimum: 1000, maximum: MAX_RUN_MS }, timeoutAction: { type: "string", enum: ["observe", "terminate"], default: "terminate" }, cleanupAfterMs: { type: "number", default: DONE_TTL_MS, minimum: 0, maximum: MAX_RUN_MS }, traceId: TRACE_ID_INPUT_SCHEMA }, additionalProperties: false } },
     { name: "terminal_write", description: "Write input only to a live persistent terminal session. If session liveness is uncertain, inspect terminal_read/terminal_list first; a completed session returns target-not-found rather than accepting stale input. Accepts optional traceId control metadata to preserve MSSR attribution through the session lifecycle.", inputSchema: { type: "object", properties: { sessionId: { type: "string" }, input: { type: "string" }, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["sessionId", "input"], additionalProperties: false } },
-    { name: "terminal_read", description: "Deep-inspect one persistent terminal session: bounded stdout/stderr, output counters, progress/timeout state, and a sanitized process-tree/CPU/memory summary. Accepts optional traceId control metadata.", inputSchema: { type: "object", properties: { sessionId: { type: "string" }, maxChars: { type: "number", default: 20000 }, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["sessionId"], additionalProperties: false } },
+    { name: "terminal_read", description: "Deep-inspect one persistent terminal session: bounded stdout/stderr, output counters, progress/timeout state, and a sanitized process-tree/CPU/memory summary. Accepts optional traceId control metadata.", inputSchema: { type: "object", properties: { sessionId: { type: "string" }, maxChars: outputLimitSchema, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["sessionId"], additionalProperties: false } },
     { name: "terminal_stop", description: "Explicitly stop the exact persistent terminal session and its process tree, then forget it. Inspect first when the session state is uncertain. Accepts optional traceId control metadata.", inputSchema: { type: "object", properties: { sessionId: { type: "string" }, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["sessionId"], additionalProperties: false } },
     { name: "terminal_list", description: "List persistent terminal sessions with lightweight running/progress/timeout/output metadata; does not scan every process tree.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
-    { name: "work_once", description: "Alias of run_command for one predictably short project action. Shell syntax follows the OS default; on Windows Node normally uses ComSpec/cmd.exe, so invoke powershell.exe or pwsh explicitly for PowerShell-only syntax. The result reports the resolved shell. Requests up to 60000 ms (60 seconds) execute synchronously; a larger timeout is accepted only to return a safe redirect to work_begin/terminal_start without executing the command, so one MCP request is not held open. Prefer work_begin for builds, test suites, installs, network work, or uncertain duration. A real synchronous timeout returns structured recovery guidance and should not be retried unchanged. Accepts optional traceId control metadata for explicit MSSR correlation across projects or processes.", inputSchema: { type: "object", properties: { command: { type: "string" }, cwd: { type: "string" }, timeoutMs: { type: "number", default: DEFAULT_TIMEOUT_MS, minimum: 1, maximum: MAX_RUN_MS }, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["command"], additionalProperties: false } },
+    { name: "work_once", description: "Alias of run_command for one predictably short project action. Shell syntax follows the OS default; on Windows Node normally uses ComSpec/cmd.exe, so invoke powershell.exe or pwsh explicitly for PowerShell-only syntax. The result reports the resolved shell. Requests up to 60000 ms (60 seconds) execute synchronously; a larger timeout is accepted only to return a safe redirect to work_begin/terminal_start without executing the command, so one MCP request is not held open. Prefer work_begin for builds, test suites, installs, network work, or uncertain duration. A real synchronous timeout returns structured recovery guidance and should not be retried unchanged. Accepts optional traceId control metadata for explicit MSSR correlation across projects or processes.", inputSchema: { type: "object", properties: { command: { type: "string" }, cwd: { type: "string" }, timeoutMs: { type: "number", default: DEFAULT_TIMEOUT_MS, minimum: 1, maximum: MAX_RUN_MS }, maxChars: outputLimitSchema, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["command"], additionalProperties: false } },
     { name: "work_begin", description: "Alias of terminal_start for inspectable long-running project work. timeoutAction defaults to observe: crossing timeout raises a Bridge Notice but leaves the tree alive so work_peek can show progress before an explicit work_finish. Multiple sessions may run concurrently.", inputSchema: { type: "object", properties: { command: { type: "string" }, cwd: { type: "string" }, name: { type: "string" }, logFile: { type: "string" }, timeoutMs: { type: "number", minimum: 1000, maximum: MAX_RUN_MS }, timeoutAction: { type: "string", enum: ["observe", "terminate"], default: "observe" }, cleanupAfterMs: { type: "number", default: DONE_TTL_MS, minimum: 0, maximum: MAX_RUN_MS }, traceId: TRACE_ID_INPUT_SCHEMA }, additionalProperties: false } },
-    { name: "work_peek", description: "Deep-inspect one project-work session by exact sessionId: output, progress/timeout state, and sanitized process-tree/CPU/memory evidence before deciding whether to stop it.", inputSchema: { type: "object", properties: { sessionId: { type: "string" }, maxChars: { type: "number", default: 20000 }, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["sessionId"], additionalProperties: false } },
+    { name: "work_peek", description: "Deep-inspect one project-work session by exact sessionId: output, progress/timeout state, and sanitized process-tree/CPU/memory evidence before deciding whether to stop it.", inputSchema: { type: "object", properties: { sessionId: { type: "string" }, maxChars: outputLimitSchema, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["sessionId"], additionalProperties: false } },
     { name: "work_show", description: "List project-work sessions with lightweight state and progress metadata without scanning every process tree. Accepts optional traceId control metadata.", inputSchema: { type: "object", properties: { traceId: TRACE_ID_INPUT_SCHEMA }, additionalProperties: false } },
     { name: "work_feed", description: "Alias of terminal_write for sending input only to live project work. Inspect work_peek/work_show first when liveness is uncertain; completed or missing sessions return target-not-found and should not be retried with the stale sessionId. Accepts optional traceId control metadata to preserve MSSR attribution.", inputSchema: { type: "object", properties: { sessionId: { type: "string" }, input: { type: "string" }, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["sessionId", "input"], additionalProperties: false } },
     { name: "work_finish", description: "Alias of terminal_stop for stopping project work. Accepts optional traceId control metadata to preserve MSSR attribution.", inputSchema: { type: "object", properties: { sessionId: { type: "string" }, traceId: TRACE_ID_INPUT_SCHEMA }, required: ["sessionId"], additionalProperties: false } },
   ],
   handlers: {
     run_command: async (args) => {
-      const parsed = z.object({ command: z.string().min(1), cwd: z.string().optional(), timeoutMs: z.number().positive().max(10 * 60_000).default(DEFAULT_TIMEOUT_MS), traceId: optionalTraceId }).parse(args);
-      return withSyncTimeoutRecovery(await runShellCommand(parsed.command, parsed.cwd, parsed.timeoutMs));
+      const parsed = z.object({ command: z.string().min(1), cwd: z.string().optional(), timeoutMs: z.number().positive().max(10 * 60_000).default(DEFAULT_TIMEOUT_MS), maxChars: outputLimit, traceId: optionalTraceId }).parse(args);
+      return projectSyncOutput(withSyncTimeoutRecovery(await runShellCommand(parsed.command, parsed.cwd, parsed.timeoutMs)), parsed.maxChars);
     },
     terminal_start: async (args) => {
       const parsed = z.object({ command: z.string().optional(), cwd: z.string().optional(), name: z.string().optional(), logFile: z.string().optional(), timeoutMs: z.number().optional(), timeoutAction: z.enum(["observe", "terminate"]).default("terminate"), cleanupAfterMs: z.number().optional(), traceId: optionalTraceId }).parse(args);
@@ -462,7 +523,7 @@ export const processToolModule: BridgeToolModule = {
       return terminalWrite(parsed.sessionId, parsed.input);
     },
     terminal_read: async (args) => {
-      const parsed = z.object({ sessionId: z.string(), maxChars: z.number().positive().default(20000), traceId: optionalTraceId }).parse(args);
+      const parsed = z.object({ sessionId: z.string(), maxChars: outputLimit, traceId: optionalTraceId }).parse(args);
       return await terminalRead(parsed.sessionId, parsed.maxChars);
     },
     terminal_stop: async (args) => {
@@ -471,7 +532,7 @@ export const processToolModule: BridgeToolModule = {
     },
     terminal_list: () => terminalList(),
     work_once: async (args) => {
-      const parsed = z.object({ command: z.string().min(1), cwd: z.string().optional(), timeoutMs: z.number().positive().max(MAX_RUN_MS).default(DEFAULT_TIMEOUT_MS), traceId: optionalTraceId }).parse(args);
+      const parsed = z.object({ command: z.string().min(1), cwd: z.string().optional(), timeoutMs: z.number().positive().max(MAX_RUN_MS).default(DEFAULT_TIMEOUT_MS), maxChars: outputLimit, traceId: optionalTraceId }).parse(args);
       if (parsed.timeoutMs > MAX_SYNC_WORK_MS) {
         return {
           executed: false,
@@ -484,14 +545,14 @@ export const processToolModule: BridgeToolModule = {
           instruction: "Start the same command with work_begin/terminal_start and inspect the returned sessionId before deciding whether to stop it.",
         };
       }
-      return withSyncTimeoutRecovery(await runShellCommand(parsed.command, parsed.cwd, parsed.timeoutMs));
+      return projectSyncOutput(withSyncTimeoutRecovery(await runShellCommand(parsed.command, parsed.cwd, parsed.timeoutMs)), parsed.maxChars);
     },
     work_begin: async (args) => {
       const parsed = z.object({ command: z.string().optional(), cwd: z.string().optional(), name: z.string().optional(), logFile: z.string().optional(), timeoutMs: z.number().optional(), timeoutAction: z.enum(["observe", "terminate"]).default("observe"), cleanupAfterMs: z.number().optional(), traceId: optionalTraceId }).parse(args);
       return await terminalStart(parsed);
     },
     work_peek: async (args) => {
-      const parsed = z.object({ sessionId: z.string(), maxChars: z.number().positive().default(20000), traceId: optionalTraceId }).parse(args);
+      const parsed = z.object({ sessionId: z.string(), maxChars: outputLimit, traceId: optionalTraceId }).parse(args);
       return await terminalRead(parsed.sessionId, parsed.maxChars);
     },
     work_show: (args) => {

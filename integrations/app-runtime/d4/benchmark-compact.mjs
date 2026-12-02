@@ -1,0 +1,4 @@
+import {queryCompactTelemetry} from "../../../.mssr/runtime/app-runtime-d44/dist/app-runtime-telemetry.js";
+const base="http://127.0.0.1:3001",s=await(await fetch(base+"/api/metrics/status")).json(),cfg={sqlitePath:s.sqlitePath,epoch:s.observability.activeEpoch,baseline:s.observability.baselineAt};
+let samples=[],busy=false;const timer=setInterval(async()=>{if(busy)return;busy=true;const t=performance.now();try{const r=await fetch(base+"/readyz",{signal:AbortSignal.timeout(2000)});samples.push({ok:r.ok,ms:Math.round(performance.now()-t)})}catch{samples.push({ok:false,ms:Math.round(performance.now()-t)})}finally{busy=false}},100);
+try{const t=performance.now(),v=await queryCompactTelemetry(cfg,AbortSignal.timeout(8000));console.log(JSON.stringify({ms:Math.round(performance.now()-t),surfaces:v.surfaces,summary:v.summary.slice(0,3),samples}));if(samples.some(s=>!s.ok))throw Error("Readiness failed")}finally{clearInterval(timer)}

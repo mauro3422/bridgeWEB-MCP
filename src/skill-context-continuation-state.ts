@@ -5,6 +5,8 @@ import type {
   StructuredSkillIntent,
 } from "@mauroprime/mssr";
 
+import type { BootstrapDiagnosticSection } from "./skill-context-response.js";
+
 const CONTINUATION_TTL_MS = 30 * 60 * 1000;
 const MAX_CONTINUATIONS = 64;
 
@@ -26,6 +28,7 @@ export type BridgeSkillContextContinuationState = Readonly<{
   requestedContextChars: number;
   maxContextChars: number;
   maxEnvelopeChars: number;
+  diagnosticSections?: readonly BootstrapDiagnosticSection[];
   retainedContextObligations: readonly SkillContextRetentionReceipt[];
   postContextAction?: Readonly<Record<string, unknown>> | null;
   cursorFingerprint: string;
@@ -56,6 +59,7 @@ export function rememberSkillContextContinuation(
   const state: BridgeSkillContextContinuationState = {
     ...input,
     entries: input.entries.map((entry) => ({ ...entry })),
+    diagnosticSections: [...(input.diagnosticSections ?? [])],
     retainedContextObligations: input.retainedContextObligations.map((receipt) => ({ ...receipt })),
     postContextAction: input.postContextAction ? { ...input.postContextAction } : null,
     createdAt: previous?.createdAt ?? now,

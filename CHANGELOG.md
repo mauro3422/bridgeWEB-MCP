@@ -2,7 +2,7 @@
 
 The canonical Bridge release history now lives under [`changelogs/`](changelogs/INDEX.md).
 
-- Current source release: [0.6.192](changelogs/0.6.192.md) (refresh legacy Project Health snapshots once so the dashboard can show reference details)
+- Current local source candidate: [0.6.205](changelogs/0.6.205.md) (host resource history)
 - Version index: [changelogs/INDEX.md](changelogs/INDEX.md)
 - Historical monolithic archive: [changelogs/LEGACY.md](changelogs/LEGACY.md)
 

@@ -2,19 +2,21 @@
 
 ## Trace owner integrity
 
-A Bridge MSSR trace has an authoritative owner when `project` and/or `workflowKey` are known. `sessionKey` is only a continuity hint and never overrides a conflicting known owner.
+Delegated `mssr_observatory_query`: nested `arguments.traceId` is a filter, outer `traceId` is control; never conflate them or adopt the echoed filter (0.6.202).
+
+Known `project`/`workflowKey` define trace ownership; `sessionKey` is only a continuity hint and cannot override ownership.
 
 Implicit recovery and explicit `traceId` resume use the same portable `evaluateMssrTraceOwnerCompatibility(...)` contract **before** adoption. Unknown/unscoped dimensions may bind to the current owner; equivalent known owners may resume across connector/session rotation; a known project/workflow mismatch fails closed without mutating the trace. Legitimate cross-project work uses a separately owned/delegated trace or bounded `related_project` evidence, never owner migration.
 
 An explicitly supplied `traceId` is the only trace allowed to provide task identity or lifecycle state for that call. If the ID is unknown, treat its state as absent; never borrow the coordinator's `localTraceId` to validate `taskKey`, parent/supersedes lineage, or clear another trace's closure timer. A mismatch against the active local trace may remain a diagnostic for an ordinary trace-aware operation, but it must not substitute that trace as the operation's state. Omitting `traceId` remains the normal way to start a generated-ID route.
 
-The invariant applies to local state, process-shared recovery, persisted recovery, metric attribution and evidence projection so unrelated work cannot contaminate learning or maintenance evidence.
+Apply this invariant to RAM, shared/persisted recovery, metrics and evidence to avoid cross-task contamination.
 
 ## Lifecycle reconciliation
 
 Bridge may hold RAM and durable observatory projections of one trace. Lifecycle-sensitive boundaries reconcile only a strictly fresher persisted lifecycle into RAM; reconciliation never rewinds newer RAM and never changes owner identity. Ordinary trace-aware tools do not perform this durable read.
 
-Paged skill-context continuation is part of lifecycle reconciliation. When `skill_context_next` returns loaded skills for an exact trace, Bridge must fold those loads into that trace's in-memory lifecycle before later R2 preflight checks. The continuation result is accepted only for its own returned `traceId`; a foreign continuation never satisfies another trace. This keeps RAM preflight state aligned with durable MSSR evidence without weakening owner compatibility or inferring completion from history alone.
+Fold `skill_context_next` loaded skills into RAM before R2 preflight, only for the exact returned `traceId`. Foreign continuation never satisfies another trace; preserve owner compatibility and do not infer completion from history.
 
 ## Automatic lifecycle coverage
 

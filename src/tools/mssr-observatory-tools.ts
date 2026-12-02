@@ -16,8 +16,9 @@ import {
 } from "../mssr-observatory.js";
 import type { BridgeToolModule } from "./types.js";
 import { startMssrObservabilityEpoch } from "../mssr-observability-epoch.js";
+import { queryCodexObservationProjection } from "../codex-observation-projection.js";
 
-const observatoryKinds = ["status", "summary", "benchmark", "recent", "trace"] as const;
+const observatoryKinds = ["status", "summary", "benchmark", "recent", "trace", "codex"] as const;
 const observatoryDetails = ["compact", "full"] as const;
 const checkpointStatuses = ["success", "partial", "failed", "skipped"] as const;
 const observatoryScopes = ["active", "all"] as const;
@@ -28,14 +29,15 @@ export const mssrObservatoryToolModule: BridgeToolModule = {
   tools: [
     {
       name: "mssr_observatory_query",
-      description: "Inspect privacy-preserving MSSR activation telemetry for the active trace-contract epoch or preserved all-history scope. Benchmark route plans, correlated skill loads, replans, verification, persistence, outcomes, context sources, continuity, and required-load compliance. Raw prompts and transcripts are not stored.",
+      description: "Inspect privacy-preserving MSSR activation telemetry for the active trace-contract epoch or preserved all-history scope. Benchmark route plans, correlated skill loads, replans, verification, persistence, outcomes, context sources, continuity, and required-load compliance. kind=codex returns separate bounded Luna execution observations, token coverage and failures; never counted as MSSR lifecycle events. Raw prompts and transcripts are not stored.",
       inputSchema: {
         type: "object",
         properties: {
           kind: { type: "string", enum: observatoryKinds, default: "summary" },
           scope: { type: "string", enum: observatoryScopes, default: "active", description: "active starts at the current trace-contract epoch; all includes preserved legacy telemetry." },
           detail: { type: "string", enum: observatoryDetails, default: "compact", description: "compact returns a bounded model-facing projection; full is explicit forensic output and may be large." },
-          traceId: { type: "string", description: "Required only for kind=trace." },
+          traceId: { type: "string", description: "Required for kind=trace; optional explicit association filter for kind=codex." },
+          uncachedThreshold: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER, description: "Optional operator-selected uncached input token threshold for kind=codex; not a billing or quality judgment." },
           days: { type: "number", minimum: 1, maximum: 365, default: 30 },
           limit: { type: "number", minimum: 1, maximum: 200, default: 50 },
         },
@@ -152,7 +154,7 @@ export const mssrObservatoryToolModule: BridgeToolModule = {
           status: { type: "string", enum: checkpointStatuses },
           completedPhases: { type: "array", items: { type: "string", enum: SKILL_PHASES }, maxItems: 6 },
           contextSources: { type: "array", items: { type: "string", enum: MSSR_CONTEXT_SOURCES }, maxItems: 8 },
-          userCorrections: { type: "number", minimum: 0, maximum: 100, default: 0 },
+          userCorrections: { type: "number", minimum: 0, maximum: 100, description: "Observed cumulative human correction count for this trace. Omit when unknown; 0 means explicitly measured zero." },
           verificationPassed: { type: "boolean" },
           persisted: { type: "boolean" },
           signals: { type: "array", items: { type: "string", enum: SKILL_SIGNALS }, maxItems: 20 },
@@ -177,16 +179,20 @@ export const mssrObservatoryToolModule: BridgeToolModule = {
     },
   ],
   handlers: {
-    mssr_observatory_query: (args) => {
+    mssr_observatory_query: async (args) => {
       const parsed = z.object({
         kind: z.enum(observatoryKinds).default("summary"),
         scope: z.enum(observatoryScopes).default("active"),
         detail: z.enum(observatoryDetails).default("compact"),
         traceId: z.string().optional(),
+        uncachedThreshold: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
         days: z.number().int().min(1).max(365).default(30),
         limit: z.number().int().min(1).max(200).default(50),
       }).parse(args);
-      return queryMssrObservatory(parsed);
+      if (parsed.kind === "codex") return queryCodexObservationProjection(parsed);
+      if (parsed.uncachedThreshold !== undefined) throw new Error("uncachedThreshold requires kind=codex");
+      const { kind, uncachedThreshold, ...rest } = parsed;
+      return queryMssrObservatory({ ...rest, kind });
     },
     mssr_skill_maintenance_index: (args) => {
       const parsed = z.object({
@@ -249,7 +255,7 @@ export const mssrObservatoryToolModule: BridgeToolModule = {
         status: z.enum(checkpointStatuses).optional(),
         completedPhases: z.array(z.enum(SKILL_PHASES)).max(6).optional(),
         contextSources: z.array(z.enum(MSSR_CONTEXT_SOURCES)).max(8).optional(),
-        userCorrections: z.number().int().min(0).max(100).default(0),
+        userCorrections: z.number().int().min(0).max(100).optional(),
         verificationPassed: z.boolean().optional(),
         persisted: z.boolean().optional(),
         signals: z.array(z.enum(SKILL_SIGNALS)).max(20).optional(),

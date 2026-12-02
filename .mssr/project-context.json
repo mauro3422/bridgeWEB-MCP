@@ -21,7 +21,7 @@
       "source": {
         "path": ".mssr/PROJECT_STATE.md",
         "sections": [
-          "## Current local release and recovery (2026-11-14)"
+          "## Current local release (2026-11-25)"
         ]
       },
       "maxChars": 2500
@@ -1313,19 +1313,604 @@
       "description": "Compact index into archived Bridge project-state history from September 2026; not current runtime state.",
       "source": {
         "path": ".mssr/knowledge/operations/bridge-state-history-2026-09.md",
-        "sections": ["## Historical Bridge project-state index — September 2026"]
+        "sections": [
+          "## Historical Bridge project-state index — September 2026"
+        ]
       },
       "topic": "state",
       "area": "project-history",
-      "stages": ["resume"],
-      "domains": ["coding", "filesystem", "agent-orchestration"],
-      "actions": ["recover", "review", "analyze"],
-      "artifacts": ["project", "repository"],
-      "needs": ["history-recovery"],
-      "signals": ["recovery-needed", "conflicting-evidence"],
+      "stages": [
+        "resume"
+      ],
+      "domains": [
+        "coding",
+        "filesystem",
+        "agent-orchestration"
+      ],
+      "actions": [
+        "recover",
+        "review",
+        "analyze"
+      ],
+      "artifacts": [
+        "project",
+        "repository"
+      ],
+      "needs": [
+        "history-recovery"
+      ],
+      "signals": [
+        "recovery-needed",
+        "conflicting-evidence"
+      ],
       "required": false,
       "priority": 25,
       "maxChars": 1800
+    },
+    {
+      "id": "bridge-binary-outbound-chatgpt-web-20261115",
+      "kind": "state",
+      "description": "Continuación técnica de la materialización PC → ChatGPT Web sin payloads en contexto.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-binary-outbound-chatgpt-web-20261115.md"
+      },
+      "topic": "operations",
+      "area": "cross-host-binary-transfer",
+      "stages": [
+        "start",
+        "resume",
+        "implement",
+        "verify"
+      ],
+      "domains": [
+        "filesystem",
+        "artifacts",
+        "agent-orchestration"
+      ],
+      "actions": [
+        "recover",
+        "discover",
+        "coordinate",
+        "verify"
+      ],
+      "artifacts": [
+        "mcp",
+        "asset",
+        "document"
+      ],
+      "needs": [
+        "integrity-verification",
+        "cross-agent"
+      ],
+      "signals": [
+        "degraded-capability",
+        "repeated-friction",
+        "tool-chain-needed"
+      ],
+      "required": false,
+      "priority": 60,
+      "maxChars": 3100
+    },
+    {
+      "id": "codex-scoped-delegation-20261124",
+      "kind": "state",
+      "description": "Compact recovery checkpoint and outstanding gates; detailed receipts remain in the same handoff and separately scoped modules.",
+      "source": {
+        "path": ".mssr/knowledge/operations/codex-scoped-delegation-20261124.md",
+        "sections": [
+          "## Recovery checkpoint",
+          "## Outstanding gates"
+        ]
+      },
+      "topic": "operations",
+      "stages": [
+        "resume",
+        "start",
+        "verify",
+        "persist"
+      ],
+      "domains": [
+        "coding",
+        "agent-orchestration",
+        "skill-system"
+      ],
+      "actions": [
+        "recover",
+        "coordinate",
+        "optimize",
+        "maintain"
+      ],
+      "artifacts": [
+        "mcp",
+        "project",
+        "code"
+      ],
+      "needs": [
+        "cross-agent",
+        "history-recovery",
+        "performance"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 35,
+      "maxChars": 3500
+    },
+    {
+      "id": "codex-provider-economy-20261124",
+      "kind": "state",
+      "description": "Provider-owned Blender and Bambu compact response measurements, verification receipts and adoption boundaries.",
+      "source": {
+        "path": ".mssr/knowledge/operations/codex-scoped-delegation-20261124.md",
+        "sections": [
+          "## Provider economy (measured serialized bytes, not global token savings)"
+        ]
+      },
+      "topic": "operations",
+      "area": "context-economy",
+      "stages": [
+        "verify",
+        "resume"
+      ],
+      "domains": [
+        "blender",
+        "coding"
+      ],
+      "actions": [
+        "optimize",
+        "verify",
+        "review"
+      ],
+      "artifacts": [
+        "mcp"
+      ],
+      "needs": [
+        "performance"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 25,
+      "maxChars": 2200
+    },
+    {
+      "id": "codex-native-launch-20261124",
+      "kind": "state",
+      "description": "Scoped native Luna launch, provider inventory, discovery evidence and measured context cost.",
+      "source": {
+        "path": ".mssr/knowledge/operations/codex-scoped-delegation-20261124.md",
+        "sections": [
+          "## Native Codex scoped launch"
+        ]
+      },
+      "topic": "operations",
+      "area": "context-economy",
+      "stages": [
+        "start",
+        "implement",
+        "verify",
+        "resume"
+      ],
+      "domains": [
+        "agent-orchestration",
+        "openai-development"
+      ],
+      "actions": [
+        "coordinate",
+        "optimize",
+        "verify"
+      ],
+      "artifacts": [
+        "mcp",
+        "code"
+      ],
+      "needs": [
+        "cross-agent",
+        "performance"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 25,
+      "maxChars": 3000
+    },
+    {
+      "id": "blender-mcp-audit-proxy-handoff-20261124",
+      "kind": "state",
+      "description": "Incidencia de integración de herramientas Blender MCP offline desde Bridge Web",
+      "source": {
+        "path": ".mssr/knowledge/operations/blender-mcp-audit-proxy-handoff-20261124.md"
+      },
+      "topic": "operations",
+      "area": "blender-mcp-proxy",
+      "stages": [],
+      "domains": [
+        "blender",
+        "coding"
+      ],
+      "actions": [
+        "debug",
+        "maintain",
+        "coordinate",
+        "verify"
+      ],
+      "artifacts": [
+        "mcp",
+        "code"
+      ],
+      "needs": [],
+      "signals": [
+        "degraded-capability",
+        "missing-capability",
+        "error-observed"
+      ],
+      "required": false,
+      "priority": 20,
+      "maxChars": 1500
+    },
+    {
+      "id": "bridge-media-viewer-b3-continuation",
+      "kind": "memory",
+      "description": "Generic Media Viewer B3 contract, V14 rollout gate, evidence and continuation references; excludes Geometry and D5.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-media-viewer-b3-continuation.md"
+      },
+      "topic": "operations",
+      "area": "media-viewer",
+      "stages": [
+        "resume",
+        "start",
+        "implement",
+        "verify",
+        "persist",
+        "close"
+      ],
+      "domains": [
+        "coding",
+        "openai-development",
+        "browser"
+      ],
+      "actions": [
+        "recover",
+        "review",
+        "verify",
+        "edit",
+        "test",
+        "document",
+        "save"
+      ],
+      "artifacts": [
+        "mcp",
+        "ui",
+        "code"
+      ],
+      "needs": [
+        "history-recovery",
+        "integrity-verification"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 25,
+      "maxChars": 2400
+    },
+    {
+      "id": "bridge-geometry-workspace-b93",
+      "kind": "memory",
+      "description": "Geometry Workspace B9.3 accepted visual baseline, component contracts, exact regression gate and Blender topology continuation; excludes generic media viewer.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-geometry-workspace-b93.md"
+      },
+      "topic": "operations",
+      "area": "geometry-workspace",
+      "stages": [
+        "resume",
+        "start",
+        "implement",
+        "verify",
+        "persist",
+        "close"
+      ],
+      "domains": [
+        "blender",
+        "coding",
+        "browser"
+      ],
+      "actions": [
+        "review",
+        "edit",
+        "test",
+        "verify",
+        "document",
+        "recover"
+      ],
+      "artifacts": [
+        "model-3d",
+        "mcp",
+        "ui",
+        "code"
+      ],
+      "needs": [
+        "integrity-verification",
+        "unit-tests"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 25,
+      "maxChars": 2200
+    },
+    {
+      "id": "bridge-app-runtime-retention-load",
+      "kind": "state",
+      "description": "Operational retention, exact recovery interlocks, Windows atomic replace and verified D5 load baselines.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-app-runtime-retention-load.md"
+      },
+      "topic": "operations",
+      "area": "app-runtime",
+      "stages": [
+        "start",
+        "implement",
+        "verify",
+        "persist",
+        "close",
+        "resume"
+      ],
+      "domains": [
+        "coding",
+        "filesystem",
+        "openai-development"
+      ],
+      "actions": [
+        "maintain",
+        "recover",
+        "verify",
+        "test",
+        "publish",
+        "review",
+        "document"
+      ],
+      "artifacts": [
+        "code",
+        "mcp",
+        "backup"
+      ],
+      "needs": [
+        "history-recovery",
+        "integrity-verification",
+        "unit-tests",
+        "performance"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 20,
+      "maxChars": 2200
+    },
+    {
+      "id": "bridge-app-runtime-component-authoring",
+      "kind": "state",
+      "description": "Reusable component builders, strict declarative validation, templates and safe app composition.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-app-runtime-component-authoring.md"
+      },
+      "topic": "operations",
+      "area": "app-runtime",
+      "stages": [],
+      "domains": [
+        "coding",
+        "openai-development"
+      ],
+      "actions": [
+        "design",
+        "create",
+        "edit",
+        "verify",
+        "test",
+        "maintain"
+      ],
+      "artifacts": [
+        "code",
+        "ui",
+        "mcp"
+      ],
+      "needs": [
+        "component-reuse",
+        "unit-tests"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 20,
+      "maxChars": 1800
+    },
+    {
+      "id": "bridge-app-runtime-typed-forms",
+      "kind": "state",
+      "description": "Reusable isolated typed form module, explicit proposal, validation and simulated MCP host transport.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-app-runtime-typed-forms.md"
+      },
+      "topic": "operations",
+      "area": "app-runtime",
+      "stages": [],
+      "domains": [
+        "coding",
+        "openai-development"
+      ],
+      "actions": [
+        "design",
+        "create",
+        "edit",
+        "verify",
+        "test",
+        "maintain"
+      ],
+      "artifacts": [
+        "code",
+        "ui",
+        "mcp"
+      ],
+      "needs": [
+        "component-reuse",
+        "unit-tests"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 20,
+      "maxChars": 2000
+    },
+    {
+      "id": "bridge-app-runtime-form-integration",
+      "kind": "state",
+      "description": "Versioned form resource, persistent proposal dedup receiver, native ChatGPT acceptance complete.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-app-runtime-form-integration.md"
+      },
+      "topic": "operations",
+      "area": "app-runtime",
+      "stages": [],
+      "domains": [
+        "coding",
+        "openai-development"
+      ],
+      "actions": [
+        "design",
+        "create",
+        "edit",
+        "verify",
+        "test",
+        "maintain"
+      ],
+      "artifacts": [
+        "code",
+        "ui",
+        "mcp"
+      ],
+      "needs": [
+        "component-reuse",
+        "unit-tests",
+        "integrity-verification"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 20,
+      "maxChars": 2400
+    },
+    {
+      "id": "bridge-app-runtime-dynamic-form-registry",
+      "kind": "state",
+      "description": "Transactional dynamic catalog, per-form revisions, operator CLI and tested browser renderer reuse.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-app-runtime-dynamic-form-registry.md"
+      },
+      "topic": "operations",
+      "area": "app-runtime",
+      "stages": [],
+      "domains": [
+        "coding",
+        "openai-development"
+      ],
+      "actions": [
+        "design",
+        "create",
+        "edit",
+        "test",
+        "verify",
+        "maintain"
+      ],
+      "artifacts": [
+        "code",
+        "mcp",
+        "ui"
+      ],
+      "needs": [
+        "component-reuse",
+        "unit-tests",
+        "integrity-verification"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 20,
+      "maxChars": 2400
+    },
+    {
+      "id": "bridge-app-runtime-dynamic-form-deployment",
+      "kind": "state",
+      "description": "Versioned MCP dynamic forms, fixed registry, guarded deployment and operator backup/recovery.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-app-runtime-dynamic-form-deployment.md"
+      },
+      "topic": "operations",
+      "area": "app-runtime",
+      "stages": [],
+      "domains": [
+        "coding",
+        "openai-development"
+      ],
+      "actions": [
+        "design",
+        "create",
+        "edit",
+        "verify",
+        "test",
+        "maintain"
+      ],
+      "artifacts": [
+        "mcp",
+        "ui",
+        "code",
+        "backup"
+      ],
+      "needs": [
+        "component-reuse",
+        "unit-tests",
+        "integrity-verification",
+        "backup"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 20,
+      "maxChars": 2600
+    },
+    {
+      "id": "bridge-app-runtime-stable-baseline",
+      "kind": "state",
+      "description": "User-approved baseline freeze; native dynamic display accepted, demand-driven backlog and coordinated Git release pending.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-app-runtime-stable-baseline.md"
+      },
+      "topic": "operations",
+      "area": "app-runtime",
+      "stages": [],
+      "domains": [
+        "coding",
+        "openai-development",
+        "git",
+        "filesystem"
+      ],
+      "actions": [
+        "review",
+        "design",
+        "create",
+        "edit",
+        "verify",
+        "test",
+        "maintain",
+        "document"
+      ],
+      "artifacts": [
+        "mcp",
+        "ui",
+        "code",
+        "repository",
+        "document"
+      ],
+      "needs": [
+        "component-reuse",
+        "unit-tests",
+        "integrity-verification",
+        "version-control",
+        "cross-agent"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 25,
+      "maxChars": 2700
     }
   ]
 }

@@ -1,0 +1,10 @@
+import fs from "node:fs";
+import crypto from "node:crypto";
+import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+const file=n=>new URL(n,import.meta.url),read=n=>fs.readFileSync(file(n)),sha=n=>crypto.createHash("sha256").update(read(n)).digest("hex");
+const r=JSON.parse(read("./stable-release.json"));assert.equal(r.version,"1.0.0");assert.equal(r.promotedFrom,"V14");assert.equal(r.resourceUri,"ui://mauroprime/media-viewer/v14.html");assert.equal(r.htmlSha256,"4534592594ffe22a3fd204842b33d061f5a3514710e2262fad6ffdcc6d8a0722");assert.equal(sha("./viewer.html"),r.htmlSha256);assert.equal(read("./viewer.html").length,r.htmlBytes);
+assert.equal(r.archive.entries,13);assert.deepEqual(r.archive.retiredUris,Array.from({length:13},(_,i)=>"ui://mauroprime/media-viewer/v"+(i+1)+".html"));assert.equal(sha("./"+r.archive.path),r.archive.sha256);assert.ok(!r.archive.retiredUris.includes(r.resourceUri));assert.equal(fs.readdirSync(file("./")).filter(n=>/^legacy-v\d+\.html$/.test(n)).length,0);
+const built=spawnSync(process.execPath,["integrations/media-viewer/build.mjs","--check"],{stdio:"inherit"});assert.equal(built.status,0);
+const generated=read("../../src/media-viewer-resource.ts").toString("utf8");assert.equal([...generated.matchAll(/^export const /gm)].length,2);assert.ok(!/MEDIA_VIEWER_(?:LEGACY|V\d+)_/.test(generated));assert.ok(!/MEDIA_VIEWER_(?:LEGACY|V\d+)_/.test(read("../../src/mcp-app-resources.ts").toString("utf8")));
+console.log("Media Viewer stable baseline PASS: unchanged approved HTML, one bundle, immutable cache key, archive hash, generated drift check");

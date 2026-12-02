@@ -1,0 +1,8 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+:root{color-scheme:light dark;font:15px system-ui,sans-serif}body{margin:0;padding:12px}*{box-sizing:border-box}form>div{margin:8px 0}label{display:flex;flex-direction:column;gap:4px}input:not([type=checkbox]),select{width:100%;min-width:0;padding:6px}input[type=checkbox]{align-self:flex-start}button{font:inherit;margin:4px;padding:6px 12px}dd{margin:0 0 8px;overflow-wrap:anywhere}small{overflow-wrap:anywhere}[hidden]{display:none!important}
+</style></head><body><main id="root"></main><script type="module">
+import {mountForm} from "./renderer.mjs";import {createProposalTransport} from "./transport.mjs";
+const def=await(await fetch("./fixture.json")).json();let ready=false,ui;const transport=createProposalTransport({host:parent,ready:()=>ready,timeoutMs:350});
+window.addEventListener("message",e=>{if(e.source!==parent||e.data?.jsonrpc!=="2.0")return;const m=e.data;if(m.id===1&&m.result?.protocolVersion==="2026-01-26"&&!ready){ready=true;ui=mountForm(document.getElementById("root"),def,transport.send);parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/initialized"},"*")}else if(m.method==="fixture/invalidate"){ui?.invalidate()}});
+parent.postMessage({jsonrpc:"2.0",id:1,method:"ui/initialize",params:{appInfo:{name:"D6.2 isolated fixture",version:"1"},appCapabilities:{},protocolVersion:"2026-01-26"}},"*");
+</script></body></html>

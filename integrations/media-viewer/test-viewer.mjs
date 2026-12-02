@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const html=fs.readFileSync(new URL('./viewer.html',import.meta.url),'utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const elements=new Map(), sent=[];
+function el(id){if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,src:'',style:{},value:"",children:[],append(x){this.children.push(x)},replaceChildren(){this.children=[]},clientWidth:720,clientHeight:240,classList:{toggle(){}},setAttribute(k,v){this[k]=v},getAttribute(k){return this[k]??null},removeAttribute(k){delete this[k]},addEventListener(){},getBoundingClientRect(){return {height:400}}});return elements.get(id)}
+const parent={postMessage:(m)=>sent.push(m)};
+let listener;const window={parent,addEventListener:(k,fn)=>{assert.equal(k,'message');listener=fn}};
+vm.runInNewContext(script,{document:{createElementNS:(_,tag)=>({tag,setAttribute(){}}),getElementById:el,documentElement:{clientWidth:720},body:el('body')},window,atob,setTimeout,clearTimeout});
+const send=(data,source=parent)=>listener({source,data:{jsonrpc:'2.0',...data}});
+assert.equal(sent[0].method,'ui/initialize');
+const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP6sAAAAASUVORK5CYII=';
+const img={type:'image',mimeType:'image/png',data:png};
+const result={method:'ui/notifications/tool-result',params:{content:[img,img],structuredContent:{schema:'mauroprime-media-viewer-v1',items:[{label:'Frente'},{label:'Dorso'}]}}};
+send(result);assert.equal(el('status').textContent,'');
+send({id:1,result:{protocolVersion:'2026-01-26'}},{});
+assert.equal(sent.length,1);
+send({id:1,result:{protocolVersion:'2026-01-26'}});
+assert.equal(sent[1].method,'ui/notifications/initialized');
+send(result,{});assert.equal(el('status').textContent,'');
+send(result);assert.equal(el('counter').textContent,'1 / 2');assert.equal(el('photo').src,'data:image/png;base64,'+png);assert.match(el('label').textContent,/Frente/);
+el('next').onclick();assert.equal(el('counter').textContent,'2 / 2');assert.match(el('label').textContent,/Dorso/);el('photo').naturalWidth=1119;el('photo').naturalHeight=600;el('photo').onload();el('magnify').onclick();assert.equal(el('magnify')['aria-label'],'Ajustar imagen');el('prev').onclick();assert.equal(el('magnify')['aria-label'],'Zoom de imagen');
+send({method:result.method,params:{content:[{...img,mimeType:'image/svg+xml'},{...img,mimeType:'image/jpeg'},{...img,data:'abc!'},{type:'text',text:'file:///secret'}]}});
+assert.equal(el('figure').hidden,true);assert.equal(el('photo').src,undefined);
+send({method:result.method,params:{content:Array(10).fill(img)}});assert.equal(el('counter').textContent,'1 / 8');
+send({method:result.method,params:{content:[img]}});assert.equal(el('prev').hidden,true);assert.equal(el('next').hidden,true);assert.equal(el('counter').hidden,true);assert.equal(el('status').hidden,true);el('photo').naturalWidth=1119;el('photo').naturalHeight=600;el('photo').onload();assert.equal(el('figure').style.height,'320px');assert.equal(el('photo').style.width,'597px');assert.equal(el('background')['aria-pressed'],'false');el('background').onclick();assert.equal(el('background')['aria-pressed'],'true');send({method:result.method,params:{content:[img]}});assert.equal(el('background')['aria-pressed'],'false');
+console.log('PASS: initialize, sender guard, tool result, gallery navigation, zoom, MIME/signature rejection, count cap');

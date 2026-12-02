@@ -1,8 +1,13 @@
+import { waitIsolatedHttpReady } from "./wait-isolated-http-ready.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { bridgeMcpAppResources } from "../dist/mcp-app-resources.js";
+const staticUiUris=bridgeMcpAppResources.list().map(r=>r.uri).sort();
+assert.ok(staticUiUris.includes("ui://mauroprime/bridge-probe/v1.html"));
+assert.ok(staticUiUris.every(uri=>["ui://mauroprime/bridge-probe/v1.html","ui://mauroprime/media-viewer/v1.html","ui://mauroprime/geometry-patch/v1.html"].includes(uri)),"Unexpected public resource");
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-dual-era-"));
 const port = 3900 + Math.floor(Math.random() * 500);
@@ -36,17 +41,7 @@ child.stderr.on("data", (chunk) => {
 });
 
 async function waitReady() {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (child.exitCode !== null) break;
-    try {
-      const response = await fetch(`${baseUrl}/readyz`);
-      if (response.ok) return;
-    } catch {
-      // Process may still be starting.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`Dual-era test server did not become ready.\nstdout:\n${stdout}\nstderr:\n${stderr}`);
+  return waitIsolatedHttpReady({child,baseUrl,label:"dual era",diagnostics:()=>stdout.slice(-2000)+"\n"+stderr.slice(-4000)});
 }
 
 const envelope = {
@@ -192,21 +187,7 @@ async function runConcurrentCapacityTest() {
   });
 
   try {
-    let ready = false;
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      if (raceChild.exitCode !== null) break;
-      try {
-        const response = await fetch(`${raceBaseUrl}/readyz`);
-        if (response.ok) {
-          ready = true;
-          break;
-        }
-      } catch {
-        // Retry while the isolated server starts.
-      }
-      await sleep(50);
-    }
-    assert.ok(ready, `Concurrent capacity test server did not become ready.\n${raceStderr}`);
+    await waitIsolatedHttpReady({child:raceChild,baseUrl:raceBaseUrl,label:"concurrent capacity",diagnostics:()=>raceStderr.slice(-4000)});
 
     const initializations = await Promise.all(Array.from({ length: 12 }, (_, index) => fetch(`${raceBaseUrl}/mcp`, {
       method: "POST",
@@ -336,7 +317,8 @@ try {
   assert.equal(binaryAttachSummary.mode, "embedded", "Modern mode=both must explicitly fall back to the self-contained embedded resource.");
   assert.equal(binaryAttachSummary.requestedMode, "both");
   const modernResourcesList = await modernRequest(4, "resources/list");
-  assert.deepEqual((await modernResourcesList.json()).result.resources, [], "Modern stateless MCP must not enumerate resources created by unrelated requests.");
+  const publicResources = (await modernResourcesList.json()).result.resources;
+  assert.deepEqual(publicResources.map(r=>r.uri).sort(), staticUiUris, "Modern stateless MCP must enumerate only the explicit static UI allowlist, not unrelated request resources.");
   const modernInlineRead = await modernRequest(5, "resources/read", { uri: binaryEmbeddedResource.resource.uri });
   const modernInlineReadBody = await modernInlineRead.json();
   assert.equal(modernInlineReadBody.error?.code, -32602, "An embedded modern attachment must fail as an unavailable resource, not an internal server error.");
@@ -385,8 +367,7 @@ try {
   const legacyResourcesList = await legacyRequest(reusableSession, 13, "resources/list");
   assert.equal(legacyResourcesList.status, 200, "Legacy resources/list must expose registered binary resources.");
   const legacyListBody = await readMcpResponse(legacyResourcesList);
-  assert.equal(legacyListBody.result.resources.length, 1);
-  assert.equal(legacyListBody.result.resources[0].uri, legacyResourceLink.uri);
+  assert.deepEqual(legacyListBody.result.resources.map(r=>r.uri).sort(), [legacyResourceLink.uri, ...staticUiUris].sort());
   const legacyResourceRead = await legacyRequest(reusableSession, 14, "resources/read", { uri: legacyResourceLink.uri });
   assert.equal(legacyResourceRead.status, 200, "Legacy resources/read must resolve a binary_file_attach resource URI.");
   assert.equal(Buffer.from((await readMcpResponse(legacyResourceRead)).result.contents[0].blob, "base64").compare(fixtureBinaryBytes), 0);
@@ -394,7 +375,7 @@ try {
   const isolatedLegacySession = await openLegacySession(15, "bridge-legacy-isolation-test");
   const isolatedListResponse = await legacyRequest(isolatedLegacySession, 16, "resources/list");
   const isolatedListBody = await readMcpResponse(isolatedListResponse);
-  assert.deepEqual(isolatedListBody.result.resources, [], "A separate stateful MCP session must not list another session's local file resource.");
+  assert.deepEqual(isolatedListBody.result.resources.map(r=>r.uri).sort(), staticUiUris, "A separate stateful MCP session must not list another session's local file resource.");
   const isolatedReadResponse = await legacyRequest(isolatedLegacySession, 17, "resources/read", { uri: legacyResourceLink.uri });
   const isolatedReadBody = await readMcpResponse(isolatedReadResponse);
   assert.equal(isolatedReadBody.error?.code, -32602, "A cross-session URI must be rejected as an unavailable resource.");
