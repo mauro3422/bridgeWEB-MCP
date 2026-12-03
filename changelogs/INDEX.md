@@ -3,6 +3,7 @@
 Versioned release notes are the canonical change-history surface for MSSR debugging, maintenance, and persistence checks.
 
 ## Current releases
+- [0.6.206](0.6.206.md) - Consolidated MCP Apps, Bridge continuity and agent coordination (source candidate).
 - [0.6.205](0.6.205.md) - Deduplicated host resource history in the existing dashboard.
 - [0.6.204](0.6.204.md) - Bounded host resource observations in the existing runtime-health scheduler, store and dashboard.
 - [0.6.203](0.6.203.md) - Bambu provider source freshness and local worker retirement guard.

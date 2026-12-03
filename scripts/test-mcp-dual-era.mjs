@@ -6,8 +6,21 @@ import os from "node:os";
 import path from "node:path";
 import { bridgeMcpAppResources } from "../dist/mcp-app-resources.js";
 const staticUiUris=bridgeMcpAppResources.list().map(r=>r.uri).sort();
-assert.ok(staticUiUris.includes("ui://mauroprime/bridge-probe/v1.html"));
-assert.ok(staticUiUris.every(uri=>["ui://mauroprime/bridge-probe/v1.html","ui://mauroprime/media-viewer/v1.html","ui://mauroprime/geometry-patch/v1.html"].includes(uri)),"Unexpected public resource");
+assert.deepEqual(staticUiUris, [
+  "ui://mauroprime/app-forms/v1.html",
+  "ui://mauroprime/app-forms/v2.html",
+  "ui://mauroprime/app-runtime/v1.html",
+  "ui://mauroprime/app-runtime/v2.html",
+  "ui://mauroprime/bridge-probe/v2.html",
+  "ui://mauroprime/geometry-assembly/v1.html",
+  "ui://mauroprime/geometry-patch/v1.html",
+  "ui://mauroprime/geometry-review/v1.html",
+  "ui://mauroprime/geometry-topology/v1.html",
+  "ui://mauroprime/geometry-viewport/v1.html",
+  "ui://mauroprime/geometry-workspace/v1.html",
+  "ui://mauroprime/geometry-workspace/v2.html",
+  "ui://mauroprime/media-viewer/v14.html",
+].sort(), "Public resources must match the reviewed immutable allowlist");
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-dual-era-"));
 const port = 3900 + Math.floor(Math.random() * 500);

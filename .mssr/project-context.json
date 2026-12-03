@@ -1911,6 +1911,46 @@
       "required": false,
       "priority": 25,
       "maxChars": 2700
+    },
+    {
+      "id": "bridge-consolidation-checkpoint-20261202",
+      "kind": "state",
+      "description": "Local SHA-verified integration checkpoint, tests and pending formal release.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-consolidation-checkpoint-20261202.md"
+      },
+      "topic": "operations",
+      "area": "release",
+      "stages": [],
+      "domains": [
+        "git",
+        "coding",
+        "filesystem"
+      ],
+      "actions": [
+        "review",
+        "verify",
+        "version",
+        "publish",
+        "maintain",
+        "document"
+      ],
+      "artifacts": [
+        "repository",
+        "code",
+        "document",
+        "backup"
+      ],
+      "needs": [
+        "version-control",
+        "integrity-verification",
+        "safe-editing",
+        "cross-agent"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 25,
+      "maxChars": 2500
     }
   ]
 }

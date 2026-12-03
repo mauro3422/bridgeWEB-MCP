@@ -153,7 +153,7 @@ for (let offset = 0; offset < overflowSelections.length; offset += 96) {
 let trace = evidence({ traceId: first.traceId, limit: 200 });
 assert.equal(trace.workingMemory?.workingSummary, "Host-gated selection is under verification.");
 
-const selectionSummary = summary({ kind: "benchmark", scope: "all", days: 1, limit: 100 });
+const selectionSummary = await summary({ kind: "benchmark", scope: "all", detail: "full", days: 1, limit: 100 });
 const feedback = selectionSummary.intentAnalysis.selectionFeedback.find((item) => item.skillName === acceptedName);
 assert.ok(feedback, "accepted/skipped feedback must reach observatory analysis");
 assert.ok(feedback.accepted >= 1);
@@ -204,7 +204,7 @@ assert.equal(serializedDigest.includes("Host-gated selection is under verificati
 assert.equal(serializedDigest.includes("Skipped optional skills stay outside procedural context."), true, "evidence-backed supported findings may survive distillation");
 assert.equal(trace.learningDigest.findings[0]?.evidenceRef, "bootstrap selection");
 assert.equal(trace.learningDigest.semanticSignature.startsWith("stage=implement|"), true, "durable priors must anchor to the first structured task signature, not a later close-stage route");
-const learningSummary = summary({ kind: "benchmark", scope: "all", days: 1, limit: 100 });
+const learningSummary = await summary({ kind: "benchmark", scope: "all", detail: "full", days: 1, limit: 100 });
 assert.equal(learningSummary.intentAnalysis.learning.mode, "observe-only");
 assert.equal(learningSummary.intentAnalysis.learning.routingInfluence, false);
 assert.ok(learningSummary.intentAnalysis.learning.digestCount >= 1);

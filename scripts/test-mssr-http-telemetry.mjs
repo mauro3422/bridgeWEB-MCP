@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import net from "node:net";
@@ -35,6 +36,21 @@ async function waitForJsonlEvent(filePath, predicate, timeoutMs = 4_000) {
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw new Error(`timed out waiting for persisted MSSR event in ${filePath}`);
+}
+// HTTP 202 accepts queued telemetry; the summary worker reads durable SQLite
+// from a separate process. Wait on the actual rows, not a guessed sleep.
+async function waitForStoredEvent(table, id, timeoutMs = 8000) {
+  assert.ok(table === "tool_calls" || table === "mssr_events");
+  const deadline = Date.now() + timeoutMs;
+  do {
+    const db = new DatabaseSync(path.join(temp, "data", "metrics.sqlite"), { readOnly: true });
+    try {
+      const row = db.prepare(`SELECT id, trace_id FROM ${table} WHERE id = ?`).get(id);
+      if (row) return row;
+    } finally { db.close(); }
+    await new Promise(resolve => setTimeout(resolve, 25));
+  } while (Date.now() < deadline);
+  assert.fail(`Accepted telemetry not persisted within ${timeoutMs}ms: ${table}/${id}`);
 }
 const base = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, [path.join(root, "dist", "http.js")], {
@@ -229,6 +245,7 @@ try {
   assert.equal(maintenanceIndex.candidateCount, 0, "one redundant trace must remain below the maintenance threshold");
   const overlapFeedback = maintenanceIndex.feedback?.find((item) => item.skillName === "external-overlap-a");
   assert.equal(overlapFeedback?.redundant, 1, "global projection must preserve bounded redundancy evidence without auto-activating a relation");
+  await waitForStoredEvent("mssr_events", redundantEnvelope.eventId);
   const beforeSummaryResponse = await fetch(`${base}/api/mssr/summary?scope=all`);
   const beforeOutcome = await beforeSummaryResponse.json();
   assert.equal(beforeSummaryResponse.status, 200, JSON.stringify(beforeOutcome));
@@ -265,11 +282,21 @@ try {
       durationMs: 4_000, status: "success",
     },
   };
-  const postHostCall = (body) => fetch(`${base}/api/mssr/events`, {
+  const postHostCall = async (body) => {
+    const response = await fetch(`${base}/api/mssr/events`, {
     method: "POST",
     headers: { "authorization": `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify(body),
-  });
+    });
+    if (response.status === 202) {
+      const receipt = await response.clone().json();
+      if (!receipt.duplicate) {
+        const row = await waitForStoredEvent(body.protocolVersion === "mssr-host-call-v1" ? "tool_calls" : "mssr_events", body.eventId);
+        assert.equal(row.trace_id, receipt.traceId, "persisted telemetry trace must match acceptance receipt");
+      }
+    }
+    return response;
+  };
   const routeObserved = await postHostCall(routeHostCall);
   const routeObservedBody = await routeObserved.json();
   assert.equal(routeObserved.status, 202, JSON.stringify(routeObservedBody));
@@ -332,6 +359,8 @@ try {
     body: JSON.stringify(outcome),
   });
   assert.equal(outcomeResponse.status, 202, await outcomeResponse.text());
+  await waitForStoredEvent("mssr_events", closeRoute.eventId);
+  await waitForStoredEvent("mssr_events", outcome.eventId);
   const afterOutcome = await (await fetch(`${base}/api/mssr/summary?scope=all`)).json();
   const surface = afterOutcome.surfaces.find((item) => item.caller === "opencode-local");
   assert.equal(surface.outcomeTraces, 1);
@@ -360,11 +389,14 @@ try {
       variant: "low",
     },
   };
-  assert.equal((await postHostCall(handoff)).status, 202);
+  const handoffResponse = await postHostCall(handoff);
+  const handoffBody = await handoffResponse.json();
+  assert.equal(handoffResponse.status, 202, JSON.stringify(handoffBody));
+  assert.equal(handoffBody.traceId, traceId, JSON.stringify(handoffBody));
   const mixedSummary = await (await fetch(`${base}/api/mssr/summary?scope=all`)).json();
   const mixedProfile = mixedSummary.agentProfiles.find((item) =>
     item.caller === "opencode-local" && item.identitySource === "trace-host-mixed");
-  assert.ok(mixedProfile, "an agent handoff must remain explicit instead of picking the latest host identity");
+  assert.ok(mixedProfile, "an agent handoff must remain explicit instead of picking the latest host identity: " + JSON.stringify({handoffBody, profiles:mixedSummary.agentProfiles, recent:(await (await fetch(`${base}/api/metrics/recent?scope=all&limit=20`)).json()).recent.filter(r=>r.client_name==="opencode-cli").map(r=>({trace:r.trace_id,agent:r.host_agent,variant:r.host_variant,call:r.call_key}))}));
   assert.equal(mixedProfile.hostAgent, "multiple-observed");
   assert.equal(mixedProfile.hostObservedToolCalls, 3);
 

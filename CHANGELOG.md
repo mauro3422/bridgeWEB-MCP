@@ -2,7 +2,7 @@
 
 The canonical Bridge release history now lives under [`changelogs/`](changelogs/INDEX.md).
 
-- Current local source candidate: [0.6.205](changelogs/0.6.205.md) (host resource history)
+- Current local source candidate: [0.6.206](changelogs/0.6.206.md) (coordinated consolidation candidate)
 - Version index: [changelogs/INDEX.md](changelogs/INDEX.md)
 - Historical monolithic archive: [changelogs/LEGACY.md](changelogs/LEGACY.md)
 

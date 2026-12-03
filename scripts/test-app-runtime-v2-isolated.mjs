@@ -22,6 +22,8 @@ await fs.writeFile(fixturePath, png);
 const env = {
   BRIDGE_MCP_ALLOWED_ROOTS: temp,
   ...process.env, BRIDGE_MCP_ALLOWED_ROOTS: temp, BRIDGE_MCP_HTTP_HOST: "127.0.0.1", BRIDGE_MCP_HTTP_PORT: String(port), BRIDGE_MCP_HTTP_PATH: "/mcp",
+  // The isolated runtime must compare its own code version, not the inherited live Bridge root.
+  BRIDGE_MCP_CODE_ROOT: root, BRIDGE_MCP_PROJECT_ROOT: temp,
   BRIDGE_MEDIA_RECEIPT_DB: path.join(data,"media-receipts.sqlite"),
   BRIDGE_MCP_METRICS_DIR: data, BRIDGE_MCP_LOG_DIR: logs,
   BRIDGE_MCP_METRICS_SQLITE: path.join(data, "metrics.sqlite"),
