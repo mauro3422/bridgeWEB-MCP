@@ -1915,7 +1915,7 @@
     {
       "id": "bridge-consolidation-checkpoint-20261202",
       "kind": "state",
-      "description": "Verified full qualification, exact published tree and duplicate worktree retirement.",
+      "description": "Complete source qualification, publication, cleanup and guarded live activation.",
       "source": {
         "path": ".mssr/knowledge/operations/bridge-consolidation-checkpoint-20261202.md"
       },
