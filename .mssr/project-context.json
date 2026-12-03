@@ -1915,7 +1915,7 @@
     {
       "id": "bridge-consolidation-checkpoint-20261202",
       "kind": "state",
-      "description": "Complete uninterrupted qualification, owner reconciliation and safe Git integration evidence.",
+      "description": "Verified full qualification, exact published tree and duplicate worktree retirement.",
       "source": {
         "path": ".mssr/knowledge/operations/bridge-consolidation-checkpoint-20261202.md"
       },
