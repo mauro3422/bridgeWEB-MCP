@@ -3,7 +3,7 @@ import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {createTopologyWorkflow} from "./topology-workflow.js";
 import {createAssemblyWorkflow} from "./assembly-workflow.js";
-import {workspaceOpen} from "./workspace.js";
+import {localTopologyOpen,localDraftSave,localDraftInputSchema} from "./local-draft.js";
 import {workspaceTopologyPropose,workspaceAssemblyDraft,workspaceAssemblyRevise} from "./topology.js";
 import {workspaceAssemblyPreview} from "./assembly-preview.js";
 import {TOPOLOGY_EDITOR_URI,TOPOLOGY_EDITOR_HTML} from "./topology-editor.js";
@@ -20,7 +20,7 @@ async function ownerTool(moduleName:string,exportName:string,args:Record<string,
 const workflow=createTopologyWorkflow({candidate:a=>ownerTool("mesh-topology-candidate","blenderMeshTopologyCandidateTool",a),snapshot:a=>ownerTool("mesh-region-snapshot","blenderMeshRegionSnapshotTool",a)});
 const assemblyWorkflow=createAssemblyWorkflow(a=>ownerTool("mesh-assembly-candidate","blenderMeshAssemblyCandidateTool",a));
 export const geometryCandidateResources=[
- {uri:TOPOLOGY_EDITOR_URI,name:"Geometry Lab Topology",description:"Local topology deletion and coordinate editing; other construction operations request verified candidates; original Blender source remains separate",html:TOPOLOGY_EDITOR_HTML},
+ {uri:TOPOLOGY_EDITOR_URI,name:"Geometry Lab Topology",description:"Local topology and coordinate editing with replayable draft journals; original Blender source remains separate",html:TOPOLOGY_EDITOR_HTML},
  {uri:REVIEW_URI,name:"Geometry Lab Review",description:"Read-only verified topology candidate inspection",html:REVIEW_HTML},
  {uri:ASSEMBLY_EDITOR_URI,name:"Geometry Lab Assembly",description:"Independent component numeric transformations and revision proposals",html:ASSEMBLY_EDITOR_HTML}
 ];
@@ -34,7 +34,8 @@ const proposal={proposalId:hex},assembly={assemblyId:hex};
 export const geometryCandidateToolModule:BridgeToolModule={
  name:"geometry-candidates",
  tools:[
- {name:"geometry_topology_open",description:"Open local topology editor for an imported snapshot. X confirms immediate local deletion with undo; construction and explicit review are separate; no original Blender write.",inputSchema:schema({snapshotId:hex},["snapshotId"]),annotations:read,_meta:ui(TOPOLOGY_EDITOR_URI)},
+ {name:"geometry_topology_open",description:"Open local topology editor for an imported snapshot or replay-verified draftId. All seven operations and transforms are local, with undo. No original Blender write.",inputSchema:schema({snapshotId:hex,draftId:hex,saveTraceId:{...trace,description:"Exact active MSSR persistence trace; optional for local editing."}},["snapshotId"]),annotations:read,_meta:ui(TOPOLOGY_EDITOR_URI)},
+ {name:"geometry_topology_local_save",description:"Persist an explicitly requested bounded local topology journal by replaying against the exact original snapshot. Immutable draft only, not Blender-certified; requires normal MSSR persistence preflight.",inputSchema:localDraftInputSchema,annotations:write,metadata:meta("persist","Only explicit save of this exact journal; never apply to Blender."),_meta:{ui:{visibility:["model","app"]},"openai/widgetAccessible":true}},
  {name:"geometry_topology_propose",description:"Persist a structural-only topology proposal from an explicit user request. Seven restricted operations; exact selection, revision and positive distance for extrude. No source mutation.",inputSchema:schema({snapshotId:hex,revision:hex,operation:{type:"string",enum:["delete-face","delete-vertex","delete-edge","extrude-face","subdivide-face","merge-vertices","fill-boundary"]},elementIds:{type:"array",minItems:1,maxItems:512,items:{type:"string",pattern:"^[vef]:[0-9]+$"}},distance:{type:"number",exclusiveMinimum:0,maximum:100}},["snapshotId","revision","operation","elementIds"],true),annotations:write,metadata:meta("persist","Use only an explicitly requested operation and exact selection; no mixed coordinate moves.")},
  {name:"geometry_topology_prepare",description:"Prepare an offline Blender candidate from the exact immutable proposal. Cold reopen and independently extract candidate. May take several headless calls; interrupted jobs fail closed. No source mutation or promotion.",inputSchema:schema(proposal,["proposalId"],true),annotations:write,metadata:meta("execute","User requested this exact candidate; check proposal and source identity. Do not blindly retry an interrupted job.")},
  {name:"geometry_topology_status",description:"Read topology job status; RUNNING_OR_INTERRUPTED is not proof of a live process.",inputSchema:schema(proposal,["proposalId"]),annotations:read},
@@ -46,6 +47,6 @@ export const geometryCandidateToolModule:BridgeToolModule={
  {name:"geometry_assembly_revise",description:"Persist one explicitly requested component transform against exact immutable parent, snapshot and revision. Other components unchanged. No Blender scene mutation.",inputSchema:schema({...assembly,componentId,expectedSnapshotId:hex,expectedRevision:hex,transform:matrix},["assemblyId","componentId","expectedSnapshotId","expectedRevision","transform"],true),annotations:write,metadata:meta("persist","Use only explicit assembly revision request with exact component and transform; no promotion.")}
  ],
  handlers:{
- geometry_topology_open:workspaceOpen,geometry_topology_propose:strip(workspaceTopologyPropose),geometry_topology_prepare:strip(workflow.prepare),geometry_topology_status:workflow.status,geometry_topology_review:workflow.review,geometry_topology_approve:strip(workflow.approve),geometry_assembly_draft:strip(workspaceAssemblyDraft),geometry_assembly_open:workspaceAssemblyPreview,geometry_assembly_revise:strip(workspaceAssemblyRevise),geometry_assembly_prepare:strip(assemblyWorkflow.prepare)
+ geometry_topology_open:localTopologyOpen,geometry_topology_local_save:localDraftSave,geometry_topology_propose:strip(workspaceTopologyPropose),geometry_topology_prepare:strip(workflow.prepare),geometry_topology_status:workflow.status,geometry_topology_review:workflow.review,geometry_topology_approve:strip(workflow.approve),geometry_assembly_draft:strip(workspaceAssemblyDraft),geometry_assembly_open:workspaceAssemblyPreview,geometry_assembly_revise:strip(workspaceAssemblyRevise),geometry_assembly_prepare:strip(assemblyWorkflow.prepare)
  }
 };

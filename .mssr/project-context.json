@@ -1915,7 +1915,7 @@
     {
       "id": "bridge-consolidation-checkpoint-20261202",
       "kind": "state",
-      "description": "Local SHA-verified integration checkpoint, tests and pending formal release.",
+      "description": "Complete uninterrupted qualification, owner reconciliation and safe Git integration evidence.",
       "source": {
         "path": ".mssr/knowledge/operations/bridge-consolidation-checkpoint-20261202.md"
       },

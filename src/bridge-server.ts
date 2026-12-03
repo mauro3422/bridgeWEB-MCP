@@ -975,6 +975,14 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
         throw new Error(`${prepared.blocked.code}: ${prepared.blocked.message}`);
       }
       if (!modularToolRegistry.has(name)) throw new Error(`Unknown tool: ${name}`);
+      // Local geometry save must never inherit an unrelated session trace.
+      // Keep this additional guard limited to the new draft API.
+      if (effectivePrepared.toolName === "geometry_topology_local_save") {
+        const pin = effectiveCall.args.traceId;
+        if (typeof pin !== "string" || !traceSnapshot.active || traceSnapshot.closed || traceSnapshot.traceId !== pin.trim()) {
+          return complete({executed:false,status:"geometry-draft-trace-required",instruction:"Open the editor with a valid explicitly authorized saveTraceId, or request review. No draft was written."},true,undefined,{skipNoticeDelivery:true});
+        }
+      }
       // Break-glass applies ONLY to the exact recovery handler, never to
       // ordinary writes, commands or arbitrary delegated actions. The connector
       // may cache an older tool catalog without this dedicated recovery tool:

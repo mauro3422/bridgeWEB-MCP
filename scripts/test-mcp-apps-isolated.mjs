@@ -178,7 +178,7 @@ async function check(modern, session) {
   }
   if(process.env.BRIDGE_TEST_GEOMETRY_CANDIDATES==="1"){
     const {createHash}=await import("node:crypto"),hash=b=>createHash("sha256").update(b).digest("hex");
-    const views=[["geometry_topology_open","ui://mauroprime/geometry-topology/v1.html","58bbea18ba2917f35c108257b013eddab502e10548e9336bf2233ac4ba6d1071"],["geometry_topology_review","ui://mauroprime/geometry-review/v1.html","7c813b1a7bf477c6e3faf2ec0fa8f5895f48d7ccca2c6b12dde73f12d97954d1"],["geometry_assembly_open","ui://mauroprime/geometry-assembly/v1.html","60d5d0475112039bc1f03b8853fa3cfda33469d57cdbdd23b23272695feb4582"]];
+    const views=[["geometry_topology_open","ui://mauroprime/geometry-topology/v1.html","c740a4a6a47d8748cb371dd5006077aef764a43b9a41c23ebe305a50b42367a0"],["geometry_topology_review","ui://mauroprime/geometry-review/v1.html","7c813b1a7bf477c6e3faf2ec0fa8f5895f48d7ccca2c6b12dde73f12d97954d1"],["geometry_assembly_open","ui://mauroprime/geometry-assembly/v1.html","60d5d0475112039bc1f03b8853fa3cfda33469d57cdbdd23b23272695feb4582"]];
     for(const [name,uri,sha] of views){const t=list.tools.find(t=>t.name===name);assert.equal(t?._meta?.ui?.resourceUri,uri);assert.deepEqual(t._meta.ui.visibility,["model"]);assert.equal(t.annotations.readOnlyHint,true);assert.ok(resources.resources.some(r=>r.uri===uri&&r.mimeType===mime));const p=result(await request("resources/read",{uri},modern,session)).contents[0];assert.equal(hash(p.text),sha);assert.deepEqual(p._meta.ui.csp.connectDomains,[]);}
     for(const name of ["geometry_topology_propose","geometry_topology_prepare","geometry_topology_approve","geometry_assembly_draft","geometry_assembly_revise","geometry_assembly_prepare"]){const t=list.tools.find(t=>t.name===name);assert.ok(t);assert.equal(t.annotations.readOnlyHint,false);assert.equal(t.inputSchema.additionalProperties,false);assert.ok(t.inputSchema.properties.traceId);assert.ok(!t._meta?.ui?.visibility?.includes("app"));}
     assert.ok(list.tools.some(t=>t.name==="geometry_topology_status"));
@@ -188,6 +188,17 @@ async function check(modern, session) {
     const route=result(await request("tools/call",{name:"skill_bootstrap",arguments:{task:"Persist isolated geometry candidate fixture",intent:{domains:["coding"],actions:["save","test"],artifacts:["code","mcp"],needs:["integrity-verification"],signals:["nominal"],risk:"write",ambiguity:"low"},caller:"other",stage:"persist",completedPhases:["discovery","safety","implementation","verification"],maxContextChars:12000}},modern,session));
     const traceId=JSON.parse(route.content.find(c=>c.type==="text").text).traceId;assert.ok(traceId);
     const textPayload=r=>JSON.parse(r.content.find(c=>c.type==="text").text);
+    const saveTool=list.tools.find(t=>t.name==="geometry_topology_local_save");assert.ok(saveTool);assert.equal(saveTool.annotations.readOnlyHint,false);assert.deepEqual(saveTool._meta.ui.visibility,["model","app"]);assert.equal(saveTool._meta["openai/widgetAccessible"],true);
+    const journal=[{operation:"delete-face",elementIds:["f:0"]},{operation:"extrude-face",elementIds:["f:1"],distance:.12}];
+    const draftArgs={snapshotId,revision:cube.revision,operations:journal,traceId};
+    const local=textPayload(result(await request("tools/call",{name:"geometry_topology_local_save",arguments:draftArgs},modern,session)));assert.equal(local.schema,"geometry-local-draft-v1",JSON.stringify(local).slice(0,1200));assert.equal(local.certified,false);assert.equal(local.originalSceneModified,false);assert.deepEqual(local.counts,{vertices:60,edges:116,faces:57});
+    const reopened=result(await request("tools/call",{name:"geometry_topology_open",arguments:{snapshotId,draftId:local.draftId}},modern,session)).structuredContent;assert.equal(reopened.localDraft.draftId,local.draftId);assert.equal(hash(JSON.stringify(reopened.localDraft.mesh)),local.meshSha256);assert.deepEqual(reopened.localDraft.operations,journal);assert.equal(reopened.vertices.length,56);
+    assert.equal(hash(await fs.readFile(path.join(data,"geometry-lab","local-drafts",local.draftId+".json"))),local.draftId);
+    const replayed=textPayload(result(await request("tools/call",{name:"geometry_topology_local_save",arguments:draftArgs},modern,session)));assert.equal(replayed.draftId,local.draftId);
+    const denied=textPayload(result(await request("tools/call",{name:"geometry_topology_local_save",arguments:{...draftArgs,traceId:"missing-trace-for-local-draft"}},modern,session)));assert.equal(denied.status,"geometry-draft-trace-required");assert.equal(denied.executed,false);
+    const {traceId:_,...unpinned}=draftArgs;const noPin=textPayload(result(await request("tools/call",{name:"geometry_topology_local_save",arguments:unpinned},modern,session)));assert.equal(noPin.status,"geometry-draft-trace-required");assert.equal(noPin.executed,false);
+    const pinned=result(await request("tools/call",{name:"geometry_topology_open",arguments:{snapshotId,draftId:local.draftId,saveTraceId:traceId}},modern,session)).structuredContent;assert.equal(pinned.saveTraceId,traceId);assert.equal(pinned.localDraft.draftId,local.draftId);
+    console.log(JSON.stringify({localDraft:true,protocol:modern?"2026-07-28":"2025-06-18",persisted:true,reopened:true,replay:true,invalidTraceRejected:true,certified:false}));
     const proposal=textPayload(result(await request("tools/call",{name:"geometry_topology_propose",arguments:{snapshotId,revision:cube.revision,elementIds:[process.env.BRIDGE_TEST_GEOMETRY_REAL_OWNER==="1"&&!modern?"f:1":"f:0"],operation:"delete-face",traceId}},modern,session)));assert.equal(proposal.state,"PROPOSED",JSON.stringify(proposal).slice(0,500));assert.equal(proposal.promoted,false);
     const state=textPayload(result(await request("tools/call",{name:"geometry_topology_status",arguments:{proposalId:proposal.proposalId}},modern,session)));assert.equal(state.state,"PROPOSED");
     const transform=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],components=[{componentId:"cube",snapshotId,revision:cube.revision,transform}];
@@ -206,7 +217,7 @@ async function check(modern, session) {
       console.log(JSON.stringify({realAssembly:true,protocol:modern?"2026-07-28":"2025-06-18",candidate:assembled.candidateSha256,replayed:again.replayed,promoted:false}));
       console.log(JSON.stringify({realOwner:true,protocol:modern?"2026-07-28":"2025-06-18",candidate:prepared.candidateSha256,replayed:prepared.replayed,sourceUnchanged:prepared.originalSceneModified===false}));
     }
-    console.log(JSON.stringify({geometryCandidates:true,protocol:modern?"2026-07-28":"2025-06-18",resources:3,tools:10,proposal:true,status:true,assemblyChild:true,unpreparedReviewRejected:true}));
+    console.log(JSON.stringify({geometryCandidates:true,protocol:modern?"2026-07-28":"2025-06-18",resources:3,tools:11,proposal:true,status:true,assemblyChild:true,unpreparedReviewRejected:true}));
   }
   const ordinary = result(await request("tools/call", {name:"system_info",arguments:{}}, modern, session));
   assert.equal(ordinary.structuredContent, undefined);
