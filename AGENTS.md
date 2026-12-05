@@ -187,6 +187,8 @@ No confundir con widgets internos de ChatGPT. La UI local sirve para MauroPrime;
 
 ## Flujo de trabajo recomendado
 
+Para builds/QA largos, usa evidencia en disco independiente de la sesión: [recuperar evidencia de QA](docs/RECOVER-LONG-QA-EVIDENCE.md). Sin `result.json`, la salida parcial no demuestra un cierre exitoso.
+
 1. Leer `README.md`, `TOOLS.md`, `CONNECTOR_CONTEXT.md` y `CONNECTOR_PLAYBOOK.md`.
 2. Verificar estado con `/status` y `/readyz`.
 3. Hacer cambios pequeños y testeables.
