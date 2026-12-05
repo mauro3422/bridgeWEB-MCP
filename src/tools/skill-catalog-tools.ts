@@ -2099,6 +2099,36 @@ export const skillCatalogToolModule: BridgeToolModule = {
         }));
         response = timing.measureSync("response.rebuild", buildResponse);
       }
+      if (responseMode === "compact" && page.mustContinue && !page.cursor) {
+        // The initial estimate reserves space for metadata and notices, but it
+        // is not proof that the first required unit cannot fit on the wire.
+        // Re-plan once at the smallest budget that can fit each remaining
+        // required unit individually. Keep the actual serialized envelope as
+        // the authority and never accept an unbounded or non-progressing page.
+        const minimumProgressBudget = page.remaining.required.reduce(
+          (largest, unit) => Math.max(largest, unit.chars), 0,
+        );
+        const maxPossibleBudget = Math.min(maxContextChars, maxEnvelopeChars - jsonCharacterLength(baseResponse));
+        if (minimumProgressBudget > pageBudget && minimumProgressBudget <= maxPossibleBudget) {
+          const previousPage = page;
+          page = await timing.measure("skill.context.fit-required", () => planSkillContextPage({
+            skills: codexMatches.map(({ match, routeIndex, obligation }) => ({ skill: match, obligation, routeIndex, routeScore: Number((match as { score?: number }).score ?? 0) })),
+            intent: routedIntent,
+            stage: route.stage,
+            mode: contentMode,
+            references: referenceMode,
+            maxContextChars: minimumProgressBudget,
+            retainedContextObligations,
+          }));
+          const candidateResponse = timing.measureSync("response.fit-required", buildResponse);
+          if ((!page.mustContinue || page.cursor) && candidateResponse.responseChars <= maxEnvelopeChars) {
+            response = candidateResponse;
+            pageBudget = minimumProgressBudget;
+          } else {
+            page = previousPage;
+          }
+        }
+      }
       if (page.mustContinue && !page.cursor) {
         throw new Error(`Selected skill context contains an indivisible unit that cannot fit the ${maxEnvelopeChars}-character response envelope (page budget ${pageBudget}, compact metadata ${jsonCharacterLength(baseResponse)}). Increase maxEnvelopeChars or modularize the owning skill.`);
       }

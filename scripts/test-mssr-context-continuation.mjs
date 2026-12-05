@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const distModule = (relativePath) => process.env.BRIDGE_TEST_DIST_DIR
+  ? pathToFileURL(path.resolve(process.env.BRIDGE_TEST_DIST_DIR, relativePath)).href
+  : new URL(`../dist/${relativePath}`, import.meta.url).href;
 
 /**
  * Focal public-contract regression for Bridge context continuation.
@@ -17,7 +22,7 @@ const codexHome = path.join(sandbox, "codex");
 const skillsRoot = path.join(codexHome, "skills");
 const budget = 18_000;
 const expectedSkillChars = new Map([
-  ["mssr-agent-routing", 5_000],
+  ["mssr-agent-routing", 3_750],
   ["systematic-debugging", 6_504],
   ["complex-system-design", 5_298],
   ["capability-gap-recovery", 6_508],
@@ -177,7 +182,7 @@ function acceptedOptionalDecisions(route) {
   }));
 }
 
-const responseHelpers = await import("../dist/skill-context-response.js");
+const responseHelpers = await import(distModule("skill-context-response.js"));
 const envelopeBase = { status: "partial", payload: "x".repeat(1_000) };
 const fullTiming = { detail: "full", payload: "t".repeat(400) };
 const compactTiming = { detail: "compact", payload: "c".repeat(120) };
@@ -194,9 +199,9 @@ assert.equal(Object.prototype.hasOwnProperty.call(omittedTimingResponse, "bridge
 assert.equal(omittedTimingResponse.responseChars, baseEnvelopeChars, "omitted timing fallback must preserve the exact bounded base response size");
 
 const [{ skillCatalogToolModule, closeCodexSkillDiscoveryForTests }, { closeMssrObservatoryForTests }, { closeMetricsForTests }] = await Promise.all([
-  import("../dist/tools/skill-catalog-tools.js"),
-  import("../dist/mssr-observatory.js"),
-  import("../dist/metrics.js"),
+  import(distModule("tools/skill-catalog-tools.js")),
+  import(distModule("mssr-observatory.js")),
+  import(distModule("metrics.js")),
 ]);
 
 const routePlan = skillCatalogToolModule.handlers.skill_route_plan;
@@ -209,6 +214,29 @@ assert.equal(typeof next, "function", "Bridge must expose the public read-only s
 try {
   const route = await routePlan({ ...bootstrapInput, responseMode: "debug" });
   const skillDecisions = acceptedOptionalDecisions(route);
+
+  // The bootstrap's metadata reserve leaves less space than an individual
+  // unit on its first estimate, but the serialized response has room.
+  const narrowBudget = 12_000;
+  let narrow = await bootstrap({ ...bootstrapInput, skillDecisions, maxContextChars: budget, maxEnvelopeChars: narrowBudget });
+  assertPartial(narrow, "12,000-character first response");
+  const narrowIds = [];
+  for (let pages = 0; ; pages += 1) {
+    assert.ok(pages < expectedRequiredUnitIds.length + 1, "narrow continuation must advance");
+    assertBounded(narrow, "narrow response");
+    assert.ok(narrow.responseChars <= narrowBudget, "wire length must fit the caller's 12,000-character envelope");
+    narrowIds.push(...narrow.contextAssembly.units.filter((unit) => unit.obligation === "required").map((unit) => unit.id));
+    if (!narrow.mustContinue) break;
+    narrow = await next(narrow.nextAction.arguments);
+  }
+  assertComplete(narrow, "narrow final response");
+  assert.deepEqual(narrowIds.sort(), expectedRequiredUnitIds, "narrow chain must deliver each required unit once");
+  await assert.rejects(
+    () => bootstrap({ ...bootstrapInput, skillDecisions, maxContextChars: 4000, maxEnvelopeChars: narrowBudget }),
+    /indivisible unit/,
+    "a genuinely undersized context budget must still reject intact required units",
+  );
+  console.log("12,000-character bootstrap: bounded exact-once continuation and genuine blocker verified");
 
   const first = await bootstrap({ ...bootstrapInput, traceId: route.traceId, skillDecisions, maxContextChars: budget, maxEnvelopeChars: budget });
   assert.equal(first.contextAssembly.selectedChars, expectedSelectedChars, "fixture must retain the complete required + accepted selection accounting under pressure");
