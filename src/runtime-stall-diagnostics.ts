@@ -59,7 +59,14 @@ export function createRuntimeActivity(clock: Pick<Clock, "now"> = defaultClock) 
       minCompletedDurationMs: MIN_COMPLETED_MS,
     };
   }
-  return { begin, overlap };
+  function snapshotActive(now = clock.now()) {
+    const rows = Array.from(active, row => ({
+      name: row.name, kind: row.kind, ageMs: round(now - row.start),
+    })).sort((a, b) => b.ageMs - a.ageMs);
+    return { active: rows.slice(0, 12), activeCount: rows.length,
+      omittedActive: Math.max(0, rows.length - 12), activeTrackingDrops: droppedActive };
+  }
+  return { begin, overlap, snapshotActive };
 }
 
 const activity = createRuntimeActivity();
@@ -127,5 +134,13 @@ export function createRuntimeStallProbe(
       recentStalls: recentStalls.slice(),
     };
   }
-  return { tick, status };
+  function checkpoint() {
+    return {
+      sampledAt: clock.wallNow(),
+      ...tracker.snapshotActive(clock.now()),
+      stallCount, lastStallAt, lastStallLagMs,
+      latestStall: recentStalls.at(-1) ?? null,
+    };
+  }
+  return { tick, status, checkpoint };
 }

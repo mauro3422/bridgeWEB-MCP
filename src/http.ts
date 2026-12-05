@@ -167,6 +167,27 @@ function withSseHeaderFlush(res: ServerResponse): ServerResponse {
 const eventLoopProbeTimer = setInterval(eventLoopProbe.tick, EVENT_LOOP_PROBE_INTERVAL_MS);
 eventLoopProbeTimer.unref();
 
+// Opt-in on the host, not via tool arguments. One atomically replaced checkpoint
+// per boot; a separately running observer can read the last one during a stall.
+// No request arguments, payloads, identifiers from callers, or command text.
+const runtimeCheckpointDir = process.env.BRIDGE_MCP_HTTP_STALL_CHECKPOINT_DIR?.trim();
+if (runtimeCheckpointDir) {
+  const target = path.join(path.resolve(runtimeCheckpointDir), `bridge-stall-${RUNTIME_BOOT_ID}.json`);
+  let checkpointInFlight = false;
+  const checkpointTimer = setInterval(() => {
+    if (checkpointInFlight) return;
+    checkpointInFlight = true;
+    const snapshot = { schemaVersion: 1, runtimeBootId: RUNTIME_BOOT_ID, pid: process.pid, ...eventLoopProbe.checkpoint() };
+    const temporary = target + ".tmp";
+    void mkdir(path.dirname(target), { recursive: true })
+      .then(() => writeFile(temporary, JSON.stringify(snapshot) + "\n", "utf8"))
+      .then(() => rename(temporary, target))
+      .catch(() => { /* The previous complete sample is still usable. Retry at the next interval. */ })
+      .finally(() => { checkpointInFlight = false; });
+  }, 2000);
+  checkpointTimer.unref();
+}
+
 function log(level: "info" | "warn" | "error", message: string, extra: Record<string, unknown> = {}) {
   const event = { ts: nowIso(), level, component: "bridge-http", message, ...extra };
   const line = JSON.stringify(event);

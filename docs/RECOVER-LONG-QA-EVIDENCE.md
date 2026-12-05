@@ -18,3 +18,9 @@ After the connection recovers, open the run directory from the original working 
 - The wrapper does not guarantee process survival, recover a historical log, or complete an MSSR handoff on its own. Link the receipt and relevant logs when recording the outcome.
 
 Regression: `node scripts/test-run-with-evidence.mjs`.
+
+## Investigating a local HTTP stall
+
+On the isolated Bridge candidate, set `BRIDGE_MCP_HTTP_STALL_CHECKPOINT_DIR` to a local operator-controlled directory. The default is disabled. Each boot atomically replaces its own checkpoint about every two seconds; enable only where old per-boot files can be retained or archived deliberately. An independent reader can inspect the last snapshot while the HTTP process is not responding. Compare its timestamp and PID to the watchdog's recovery evidence. Names, ages, and measured lag are correlation evidence, not proof of a culprit. No payloads, paths from tool calls, or command arguments are included.
+
+Concurrent deep process-tree observations of the same PID and sample size share a single underlying Windows inspection. A later observation still obtains a fresh sample. Use lightweight status for normal polling and deep process inspection to investigate lack of progress. Neither change implies the original local HTTP outage was caused by a build or by process-tree polling.

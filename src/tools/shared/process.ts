@@ -89,7 +89,25 @@ function safeProcessActivityHint(commandLine: string): string | null {
   return script ?? null;
 }
 
-export async function inspectProcessTree(rootPid: number | null | undefined, maxProcesses = 16): Promise<ProcessTreeSnapshot> {
+const processTreeInspectionsInFlight = new Map<string, Promise<ProcessTreeSnapshot>>();
+
+export function inspectProcessTree(rootPid: number | null | undefined, maxProcesses = 16): Promise<ProcessTreeSnapshot> {
+  if (!rootPid || process.platform !== "win32") return inspectProcessTreeOnce(rootPid, maxProcesses);
+  // Multiple observers of the same job should not each start a full CIM inventory.
+  // Only share in-flight work: a later observation always obtains a fresh sample.
+  const key = `${rootPid}:${maxProcesses}`;
+  const pending = processTreeInspectionsInFlight.get(key);
+  if (pending) return pending;
+  const job = inspectProcessTreeOnce(rootPid, maxProcesses);
+  processTreeInspectionsInFlight.set(key, job);
+  const clear = () => {
+    if (processTreeInspectionsInFlight.get(key) === job) processTreeInspectionsInFlight.delete(key);
+  };
+  void job.then(clear, clear);
+  return job;
+}
+
+async function inspectProcessTreeOnce(rootPid: number | null | undefined, maxProcesses: number): Promise<ProcessTreeSnapshot> {
   const observedAtIso = new Date().toISOString();
   if (!rootPid || !Number.isInteger(rootPid) || rootPid <= 0) {
     return { available: false, rootPid: rootPid ?? null, alive: false, observedAtIso, processCount: 0, totalCpuSeconds: null, totalWorkingSetBytes: null, leaf: null, processes: [], error: "missing-root-pid" };
