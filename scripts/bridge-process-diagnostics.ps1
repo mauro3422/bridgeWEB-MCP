@@ -1,3 +1,31 @@
+function Read-BridgeStallCheckpoint {
+  param([string]$Directory, [int]$ProcessId, [datetime]$ProcessStartedAtUtc)
+  if ([string]::IsNullOrWhiteSpace($Directory) -or $ProcessId -le 0 -or $ProcessStartedAtUtc -eq [datetime]::MinValue) { return $null }
+  try {
+    $filename = Join-Path $Directory "bridge-stall-$ProcessId.json"
+    $file = Get-Item -LiteralPath $filename -ErrorAction Stop
+    if ($file.PSIsContainer -or $file.Length -gt 65536 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $null }
+    $snapshot = Get-Content -LiteralPath $filename -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    if ($snapshot.schemaVersion -ne 1 -or $snapshot.pid -ne $ProcessId -or [string]$snapshot.runtimeBootId -notmatch '^[0-9a-fA-F-]{36}$') { return $null }
+    $sample = [DateTimeOffset]::Parse([string]$snapshot.sampledAt, [Globalization.CultureInfo]::InvariantCulture)
+    $now = [DateTimeOffset]::UtcNow
+    if ($sample.UtcDateTime -lt $ProcessStartedAtUtc.ToUniversalTime() -or $sample -gt $now.AddSeconds(5)) { return $null }
+    $active = @($snapshot.active | Select-Object -First 12 | ForEach-Object {
+      if ([string]$_.name -match '^[a-zA-Z0-9_.-]{1,100}$' -and $_.kind -in @("tool", "sync")) {
+        [ordered]@{ name = [string]$_.name; kind = [string]$_.kind; ageMs = [double]$_.ageMs }
+      }
+    })
+    return [ordered]@{
+      observedAt = $now.ToString("o"); sampledAt = $sample.ToString("o")
+      sampleAgeSeconds = [math]::Max(0, [math]::Round(($now - $sample).TotalSeconds, 3))
+      pid = $ProcessId; runtimeBootId = [string]$snapshot.runtimeBootId
+      active = $active; activeCount = [int]$snapshot.activeCount
+      stallCount = [int]$snapshot.stallCount; lastStallLagMs = [double]$snapshot.lastStallLagMs
+    }
+  }
+  catch { return $null } # Diagnostics must never delay recovery on a bad or missing snapshot.
+}
+
 function Get-BridgeProcessDiagnostics {
   [CmdletBinding()]
   param(

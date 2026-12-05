@@ -469,6 +469,34 @@ function Write-RestartAck {
   }
 }
 
+function Get-BridgeProcessStallCheckpoint {
+  param([object]$State)
+  if (-not $env:BRIDGE_MCP_HTTP_STALL_CHECKPOINT_DIR -or -not $State -or -not $State.Process) { return $null }
+  try {
+    $process = $State.Process
+    return Read-BridgeStallCheckpoint -Directory $env:BRIDGE_MCP_HTTP_STALL_CHECKPOINT_DIR -ProcessId $process.Id -ProcessStartedAtUtc $process.StartTime.ToUniversalTime()
+  }
+  catch { return $null }
+}
+
+function Save-BridgeStallRecoveryEvidence {
+  param([string]$RecoveryId, [object]$Evidence)
+  if (-not $env:BRIDGE_MCP_HTTP_STALL_CHECKPOINT_DIR -or $RecoveryId -notmatch '^[0-9a-f]{32}$') { return }
+  try {
+    $target = Join-Path $env:BRIDGE_MCP_HTTP_STALL_CHECKPOINT_DIR "bridge-recovery-$RecoveryId.json"
+    $entry = [ordered]@{
+      schemaVersion = 1; recoveryId = $RecoveryId
+      observedAt = $Evidence.observedAt; reason = $Evidence.recoveryReason
+      readinessFailures = $Evidence.readinessFailures; processAlive = $Evidence.processAlive
+      runtimeCheckpointAtFirstFailure = $Evidence.runtimeCheckpointAtFirstFailure
+      runtimeCheckpointBeforeRecovery = $Evidence.runtimeCheckpointBeforeRecovery
+    }
+    [IO.File]::WriteAllText("$target.tmp", ($entry | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+    Move-Item -LiteralPath "$target.tmp" -Destination $target -ErrorAction Stop
+  }
+  catch { Write-BridgeLog "Local stall evidence could not be archived; recovery continues." "warn" }
+}
+
 function Get-BridgeRecoveryEvidence {
   param(
     [int]$ReadinessFailures,
@@ -478,7 +506,8 @@ function Get-BridgeRecoveryEvidence {
     [object]$ProcessState = $null,
     [string]$RecoveryReason = "unknown",
     [int]$ReadinessFailureAgeSeconds = 0,
-    [int]$AliveGraceSeconds = 0
+    [int]$AliveGraceSeconds = 0,
+    [object]$FirstFailureCheckpoint = $null
   )
 
   # Capture process evidence outside the Bridge HTTP event loop before probing
@@ -497,6 +526,7 @@ function Get-BridgeRecoveryEvidence {
     }
   }
 
+  $lastRuntimeCheckpoint = Get-BridgeProcessStallCheckpoint -State $ProcessState
   $statusSnapshot = $null
   $statusError = $null
   try {
@@ -532,6 +562,8 @@ function Get-BridgeRecoveryEvidence {
     recoveryReason = $RecoveryReason
     processLifecycle = Get-BridgeWatchdogProcessSnapshot -Process $(if ($ProcessState) { $ProcessState.Process } else { $null }) -Trigger $RecoveryReason -ReadinessFailures $ReadinessFailures
     processDiagnostics = $processDiagnostics
+    runtimeCheckpointAtFirstFailure = $FirstFailureCheckpoint
+    runtimeCheckpointBeforeRecovery = $lastRuntimeCheckpoint
     status = $statusSnapshot
     statusError = $statusError
   }
@@ -644,7 +676,10 @@ try {
     }
     else {
       $bridgeReadinessFailures += 1
-      if (-not $bridgeReadinessFailureStartedAt) { $bridgeReadinessFailureStartedAt = Get-Date }
+      if (-not $bridgeReadinessFailureStartedAt) {
+        $bridgeReadinessFailureStartedAt = Get-Date
+        $bridgeFirstFailureCheckpoint = Get-BridgeProcessStallCheckpoint -State $bridgeProcess
+      }
     }
     if ($tunnelReady) {
       $tunnelReadinessFailures = 0
@@ -736,7 +771,8 @@ try {
         $bridgeRecoveryFailureCount = $bridgeReadinessFailures
         $bridgePreviousProcess = if ($bridgePreviousProcessState -and $bridgePreviousProcessState.Process) { $bridgePreviousProcessState.Process } else { $null }
         Write-BridgeWatchdogLifecycleEvent -Component "bridge-http" -EventType "process-exit-observed" -Process $bridgePreviousProcess -Port $BridgePort -Trigger $bridgeRecoveryReason -RecoveryAction "restart-http" -RecoveryId $bridgeRecoveryId -ReadinessFailures $bridgeRecoveryFailureCount
-        $bridgeRecoveryEvidence = Get-BridgeRecoveryEvidence -ReadinessFailures $bridgeRecoveryFailureCount -ProcessAlive $bridgeProcessAlive -ProcessId $bridgeProcessId -ProcessExitCode $bridgeProcessExitCode -ProcessState $bridgePreviousProcessState -RecoveryReason $bridgeRecoveryReason -ReadinessFailureAgeSeconds $bridgeReadinessFailureAgeSeconds -AliveGraceSeconds $AliveReadinessGraceSeconds
+        $bridgeRecoveryEvidence = Get-BridgeRecoveryEvidence -ReadinessFailures $bridgeRecoveryFailureCount -ProcessAlive $bridgeProcessAlive -ProcessId $bridgeProcessId -ProcessExitCode $bridgeProcessExitCode -ProcessState $bridgePreviousProcessState -RecoveryReason $bridgeRecoveryReason -ReadinessFailureAgeSeconds $bridgeReadinessFailureAgeSeconds -AliveGraceSeconds $AliveReadinessGraceSeconds -FirstFailureCheckpoint $bridgeFirstFailureCheckpoint
+        Save-BridgeStallRecoveryEvidence -RecoveryId $bridgeRecoveryId -Evidence $bridgeRecoveryEvidence
         Write-BridgeLog "Bridge HTTP recovery triggered reason=$bridgeRecoveryReason readinessFailures=$bridgeReadinessFailures threshold=$ConsecutiveFailureThreshold ageSeconds=$bridgeReadinessFailureAgeSeconds graceSeconds=$AliveReadinessGraceSeconds" "warn"
         Stop-ProcessState -State $bridgePreviousProcessState -Name "bridge HTTP" -ForceExternal -Trigger $bridgeRecoveryReason -RecoveryAction "restart-http" -RecoveryId $bridgeRecoveryId
         Stop-PortOwner -Port $BridgePort -Name "bridge HTTP" -ExpectedCommandPattern $bridgeCommandPattern -Trigger $bridgeRecoveryReason -RecoveryAction "restart-http" -RecoveryId $bridgeRecoveryId

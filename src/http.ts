@@ -172,7 +172,7 @@ eventLoopProbeTimer.unref();
 // No request arguments, payloads, identifiers from callers, or command text.
 const runtimeCheckpointDir = process.env.BRIDGE_MCP_HTTP_STALL_CHECKPOINT_DIR?.trim();
 if (runtimeCheckpointDir) {
-  const target = path.join(path.resolve(runtimeCheckpointDir), `bridge-stall-${RUNTIME_BOOT_ID}.json`);
+  const target = path.join(path.resolve(runtimeCheckpointDir), `bridge-stall-${process.pid}.json`);
   let checkpointInFlight = false;
   const checkpointTimer = setInterval(() => {
     if (checkpointInFlight) return;
