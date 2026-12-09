@@ -60,6 +60,41 @@ function preflightInstruction(
   return { nextTool: null, instruction: null };
 }
 
+// Advisory only: preserve the original operation, never choose or authorize a trace.
+export function buildBridgeMssrTraceRetry(
+  invocation: BridgeToolSchema,
+  preflight: BridgeMssrLifecyclePreflight,
+) {
+  if (!preflight.intercepted || !preflight.nextTool) return null;
+  const properties = invocation.inputSchema.properties;
+  const declaresTrace = properties !== null && typeof properties === "object"
+    && Object.hasOwn(properties, "traceId");
+  const common = {
+    afterTool: preflight.nextTool,
+    traceIdSource: "explicit-compatible-active-route" as const,
+    sameOwnerRequired: true,
+    automaticRetry: false,
+  };
+  if (declaresTrace) return {
+    ...common, mode: "direct" as const, toolName: invocation.name,
+    instruction: "Tras resolver una traza activa inequívoca del mismo owner y completar la fase, reintenta con traceId explícito y los argumentos originales revisados.",
+  };
+  // Dedicated ownership and read-only routes must not be transformed into
+  // generic writes. The wrapper's existing validation remains authoritative.
+  if (invocation.name === "bridge_cross_repo_transaction"
+      || invocation.name === "bridge_tool_query"
+      || invocation.name === "bridge_tool_action"
+      || invocation.annotations?.readOnlyHint
+      || !["mutate", "persist", "execute", "publish", "external-side-effect"].includes(preflight.effect)) return null;
+  return {
+    ...common, mode: "delegated" as const, toolName: "bridge_tool_action",
+    targetTool: invocation.name, confirmToolName: invocation.name,
+    projectRootRequired: true,
+    argumentsSource: "original-reviewed-arguments" as const,
+    instruction: "Resuelve una traza activa inequívoca del mismo owner, completa la fase y consulta bridge_tool_schema. Reintenta con bridge_tool_action: toolName/confirmToolName exactos, traceId y projectRoot explícitos, arguments originales revisados. No elijas una traza por recencia ni omitas los controles de ownership.",
+  };
+}
+
 export function evaluateBridgeMssrLifecyclePreflight(input: BridgeMssrLifecyclePreflightInput): BridgeMssrLifecyclePreflight {
   const metadata = input.tool.metadata?.mssrLifecycle ?? { effect: "unknown" as const, scale: "unknown" as const };
   const trace = traceState(input.trace);

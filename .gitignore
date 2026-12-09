@@ -61,3 +61,8 @@ __pycache__/
 *.pyc
 
 .tmp/
+
+# Local ContentNotes deployment candidates, rollback and QA receipts (not canonical source).
+/.runtime/contentnotes-stab02-candidate/
+/.runtime/contentnotes-stab02-scoped/
+/.runtime/contentnotes-v012a-provider-candidate/

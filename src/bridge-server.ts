@@ -38,7 +38,7 @@ import { createMssrTraceSessionCoordinator, getSharedMssrTraceProjectRootHint } 
 import { readPersistedMssrTraceState, recordMssrEvent } from "./mssr-observatory.js";
 import { readCrossRepoTransactionJournal } from "./tools/cross-repo-transaction-tools.js";
 import { createMssrRoutingComplianceNoticeTracker } from "./mssr-routing-compliance.js";
-import { evaluateBridgeMssrLifecyclePreflight } from "./mssr-lifecycle-coverage.js";
+import { evaluateBridgeMssrLifecyclePreflight, buildBridgeMssrTraceRetry } from "./mssr-lifecycle-coverage.js";
 import { RUNTIME_BOOT_ID, normalizeModelIdentifier, normalizeWorkflowKey, resolveMetricTaskKey, resolveMetricWorkflowKey } from "./runtime-identity.js";
 
 export { SERVER_NAME, SERVER_VERSION } from "./config.js";
@@ -410,13 +410,14 @@ function emittedTraceId(value: unknown): string | undefined {
 
 function projectFromArgs(toolName: string, args: Record<string, unknown>): string | undefined {
   const delegated = delegatedArgs(toolName, args);
-  const candidates = [delegated.args.projectRoot, delegated.args.cwd, delegated.args.path];
+  const wrapperRoot = toolName === "bridge_tool_action" ? args.projectRoot : undefined;
+  const candidates = [wrapperRoot, delegated.args.projectRoot, delegated.args.cwd, delegated.args.path];
   for (const value of candidates) {
     if (typeof value !== "string" || !value.trim()) continue;
     const normalized = value.trim().replace(/\//g, "\\");
     const devMatch = normalized.match(/^[A-Za-z]:\\Dev\\([^\\]+)/i);
     if (devMatch) return devMatch[1].toLowerCase().slice(0, 120);
-    if (value === delegated.args.projectRoot || value === delegated.args.cwd) {
+    if (value === delegated.args.projectRoot || value === delegated.args.cwd || value === wrapperRoot) {
       const base = path.win32.basename(normalized).trim().toLowerCase();
       if (base && base !== "." && base !== "\\") return base.slice(0, 120);
     }
@@ -441,7 +442,8 @@ function resolveProject(toolName: string, args: Record<string, unknown>, host: B
     }
   }
   if (toolName === "project_context_load") return observed;
-  return (host.sessionKey ? sessionProjects.get(host.sessionKey) : undefined) ?? observed;
+  // An observed destination is stronger evidence than a cached context lookup.
+  return observed ?? (host.sessionKey ? sessionProjects.get(host.sessionKey) : undefined);
 }
 
 function routingStatus(
@@ -749,6 +751,27 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
         ?? (pendingContextRoots.size === 1 ? [...pendingContextRoots][0] : undefined);
     const scopedArgs = withInheritedProjectRoot(name, profiledArgs, inheritedProjectRoot);
     const effectiveCall = delegatedArgs(name, scopedArgs);
+    // Wrapper root is explicit ownership evidence, not a replacement cwd or a
+    // license to redirect the target. Reject contradictory known destinations
+    // before adopting a trace. The target's existing path policy still applies.
+    if (name === "bridge_tool_action" && typeof scopedArgs.projectRoot === "string") {
+      const declaredRoot = scopedArgs.projectRoot;
+      const root = path.isAbsolute(declaredRoot) ? path.resolve(declaredRoot) : null;
+      const destinations = ["projectRoot", "cwd", "path", "root"].flatMap((key) => {
+        const value = effectiveCall.args[key];
+        return typeof value === "string" && value.trim() ? [{ key, value }] : [];
+      });
+      const conflict = !root || destinations.some(({ key, value }) => {
+        if (!path.isAbsolute(value)) return true;
+        const relative = path.relative(root, path.resolve(value));
+        return (key === "projectRoot" && relative !== "") || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
+      });
+      if (conflict) return toolContent({
+        executed: false,
+        status: "mssr-delegated-project-root-mismatch",
+        instruction: "El projectRoot explícito no concuerda con los destinos declarados. Verifica owner y rutas absolutas; no se adoptó la traza ni se ejecutó la operación.",
+      }, undefined, name);
+    }
     let architectureImpactPrepared: Awaited<ReturnType<typeof prepareBridgeArchitectureImpactHostAdoption>> = null;
     const observedProject = projectFromArgs(name, scopedArgs);
     if (name === "project_context_load") {
@@ -996,6 +1019,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
       const authorizedCoreRecovery = directCoreRecovery || exactDelegatedCoreRecovery;
       if (lifecyclePreflight?.intercepted && !authorizedCoreRecovery) {
         const reasonCodes = lifecyclePreflight.decision.reasonCodes.slice(0, 12);
+        const traceRetry = toolSchema ? buildBridgeMssrTraceRetry(toolSchema, lifecyclePreflight) : null;
         const correlationMode = lifecyclePreflight.traceId
           ? "trace"
           : ownerWorkflowCorrelationKey
@@ -1058,7 +1082,8 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
                 instruction: lifecyclePreflight.instruction,
               }
             : null,
-          instruction: "La operación original no se ejecutó. Completa el preflight MSSR indicado, procesa su contexto/skills y reintenta la misma operación.",
+          ...(traceRetry ? { traceRetry } : {}),
+          instruction: traceRetry?.instruction ?? "La operación original no se ejecutó. Completa el preflight MSSR indicado, procesa su contexto/skills y reintenta la misma operación.",
         }, true, undefined, { skipNoticeDelivery: true });
       }
       const crossRepoOwnershipInput = name === "bridge_tool_action"
@@ -1262,6 +1287,34 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
         if (observedProject) pendingContextProjects.add(observedProject);
       }
       for (const notice of mssrTraceSession.observe(name, args, result)) emitBridgeNotice(notice);
+      // A successful explicit route selects its owner, not the last repository
+      // inspected by project_context_load. Keep only a project hint, never a
+      // trace choice: ambiguous candidates still require explicit identity.
+      if (hostProfile.sessionKey && observedProject
+          && (effectivePrepared.toolName === "skill_bootstrap" || effectivePrepared.toolName === "skill_route_plan")
+          && typeof effectivePrepared.args.projectRoot === "string" && effectivePrepared.args.projectRoot.trim()) {
+        const routed = mssrTraceSession.snapshot();
+        if (routed.active && !routed.closed && routed.traceId === emittedTraceId(result)
+            && routed.routeCount > 0 && routed.project?.toLowerCase() === observedProject.toLowerCase()) {
+          sessionProjects.delete(hostProfile.sessionKey);
+          sessionProjects.set(hostProfile.sessionKey, observedProject);
+          while (sessionProjects.size > maxScopedMetricEntries) {
+            const oldest = sessionProjects.keys().next().value;
+            if (typeof oldest !== "string") break;
+            sessionProjects.delete(oldest);
+          }
+          const scopeKey = projectRootScopeKey(hostProfile.sessionKey, normalizeWorkflowKey(effectivePrepared.args.workflowKey) ?? normalizeWorkflowKey(routed.workflowKey));
+          if (scopeKey) {
+            sessionProjectRoots.delete(scopeKey);
+            sessionProjectRoots.set(scopeKey, effectivePrepared.args.projectRoot);
+            while (sessionProjectRoots.size > maxScopedMetricEntries) {
+              const oldest = sessionProjectRoots.keys().next().value;
+              if (typeof oldest !== "string") break;
+              sessionProjectRoots.delete(oldest);
+            }
+          }
+        }
+      }
       if (startsNewRoute && emittedTraceId(result)) {
         pendingContextProjects.clear();
         pendingContextRoots.clear();

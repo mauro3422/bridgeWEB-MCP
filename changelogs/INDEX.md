@@ -3,6 +3,9 @@
 Versioned release notes are the canonical change-history surface for MSSR debugging, maintenance, and persistence checks.
 
 ## Current releases
+- [0.6.209](0.6.209.md) - G-Code Workspace V3 visual provenance (local scoped candidate).
+- [0.6.208](0.6.208.md) - G-Code Workspace V2 compact SVG chrome (local scoped candidate).
+- [0.6.207](0.6.207.md) - Read-only G-Code Workspace, local scoped candidate.
 - [0.6.206](0.6.206.md) - Consolidated MCP Apps, Bridge continuity and agent coordination (source candidate).
 - [0.6.205](0.6.205.md) - Deduplicated host resource history in the existing dashboard.
 - [0.6.204](0.6.204.md) - Bounded host resource observations in the existing runtime-health scheduler, store and dashboard.

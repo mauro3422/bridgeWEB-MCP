@@ -4,6 +4,10 @@ MCP local propio para conectar ChatGPT con MauroPrime mediante OpenAI Secure MCP
 
 El objetivo es tener un puente local controlado por nosotros para operar filesystem, shell, Git, diagnosticos, reinicio seguro, metricas e inteligencia de codigo sin depender de un runner generico.
 
+## G-Code Workspace
+
+Visor interactivo MCP Apps de trayectorias G-code, con snapshots exportados por Bambu MCP y apertura mediante `gcode_workspace_open`. [Roadmap vigente](docs/GCODE-WORKSPACE-ROADMAP.md) y [handoff con evidencias](docs/HANDOFF-GCODE-WORKSPACE-G01-20261203.md). Para versiones y salud actuales consultar `.mssr/PROJECT_STATE.md` y los endpoints locales; las cifras del apartado siguiente son históricas.
+
 ## Estado actual
 
 ```text

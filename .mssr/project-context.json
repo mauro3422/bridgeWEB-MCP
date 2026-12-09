@@ -51,7 +51,8 @@
       "signals": [],
       "required": false,
       "priority": 40,
-      "maxChars": 3000
+      "maxChars": 3000,
+      "area": "learning"
     },
     {
       "id": "bridge-change-memory-consistency",
@@ -77,7 +78,8 @@
       "signals": [],
       "required": false,
       "priority": 60,
-      "maxChars": 3500
+      "maxChars": 3500,
+      "area": "release"
     },
     {
       "id": "bridge-debug-history-strategy",
@@ -105,7 +107,8 @@
       ],
       "required": false,
       "priority": 70,
-      "maxChars": 3500
+      "maxChars": 3500,
+      "area": "project-history"
     },
     {
       "id": "bridge-learning-current-state",
@@ -132,7 +135,8 @@
       "signals": [],
       "required": false,
       "priority": 35,
-      "maxChars": 2500
+      "maxChars": 2500,
+      "area": "learning"
     },
     {
       "id": "bridge-project-knowledge-migration",
@@ -159,7 +163,8 @@
       "signals": [],
       "required": false,
       "priority": 25,
-      "maxChars": 2500
+      "maxChars": 2500,
+      "area": "project-context"
     },
     {
       "id": "bridge-project-knowledge-maintenance-inheritance",
@@ -201,7 +206,8 @@
       ],
       "required": false,
       "priority": 80,
-      "maxChars": 4000
+      "maxChars": 4000,
+      "area": "project-context"
     },
     {
       "id": "bridge-tool-risk-authority",
@@ -243,7 +249,8 @@
       ],
       "required": false,
       "priority": 70,
-      "maxChars": 1800
+      "maxChars": 1800,
+      "area": "tool-risk"
     },
     {
       "id": "bridge-http-watchdog-recovery-invariant",
@@ -1433,7 +1440,8 @@
       "signals": [],
       "required": false,
       "priority": 35,
-      "maxChars": 3500
+      "maxChars": 3500,
+      "area": "context-economy"
     },
     {
       "id": "codex-provider-economy-20261124",
@@ -1513,82 +1521,85 @@
     },
     {
       "id": "blender-mcp-audit-proxy-handoff-20261124",
-      "kind": "state",
-      "description": "Incidencia de integración de herramientas Blender MCP offline desde Bridge Web",
+      "kind": "context",
+      "description": "Selección robusta de Blender Steam y estado del despliegue",
       "source": {
         "path": ".mssr/knowledge/operations/blender-mcp-audit-proxy-handoff-20261124.md"
       },
       "topic": "operations",
-      "area": "blender-mcp-proxy",
-      "stages": [],
+      "area": "blender",
+      "stages": [
+        "start",
+        "resume",
+        "implement",
+        "verify",
+        "persist"
+      ],
       "domains": [
-        "blender",
-        "coding"
+        "coding",
+        "blender"
       ],
       "actions": [
-        "debug",
-        "maintain",
-        "coordinate",
-        "verify"
+        "review",
+        "edit",
+        "verify",
+        "recover",
+        "document"
       ],
       "artifacts": [
         "mcp",
-        "code"
+        "code",
+        "document"
       ],
-      "needs": [],
-      "signals": [
-        "degraded-capability",
-        "missing-capability",
-        "error-observed"
+      "needs": [
+        "integrity-verification",
+        "history-recovery"
       ],
+      "signals": [],
       "required": false,
-      "priority": 20,
-      "maxChars": 1500
+      "priority": 30,
+      "maxChars": 2000
     },
     {
       "id": "bridge-media-viewer-b3-continuation",
-      "kind": "memory",
-      "description": "Generic Media Viewer B3 contract, V14 rollout gate, evidence and continuation references; excludes Geometry and D5.",
+      "kind": "context",
+      "description": "Estado estable y handoff de progreso de recortes",
       "source": {
         "path": ".mssr/knowledge/operations/bridge-media-viewer-b3-continuation.md"
       },
       "topic": "operations",
       "area": "media-viewer",
       "stages": [
-        "resume",
         "start",
+        "resume",
         "implement",
         "verify",
-        "persist",
-        "close"
+        "persist"
       ],
       "domains": [
         "coding",
-        "openai-development",
-        "browser"
+        "blender"
       ],
       "actions": [
-        "recover",
         "review",
-        "verify",
         "edit",
-        "test",
-        "document",
-        "save"
+        "verify",
+        "recover",
+        "document"
       ],
       "artifacts": [
         "mcp",
-        "ui",
-        "code"
+        "code",
+        "document"
       ],
       "needs": [
-        "history-recovery",
-        "integrity-verification"
+        "integrity-verification",
+        "history-recovery"
       ],
       "signals": [],
       "required": false,
-      "priority": 25,
-      "maxChars": 2400
+      "priority": 30,
+      "maxChars": 2000
     },
     {
       "id": "bridge-geometry-workspace-b93",
@@ -1683,78 +1694,6 @@
       "maxChars": 2200
     },
     {
-      "id": "bridge-app-runtime-component-authoring",
-      "kind": "state",
-      "description": "Reusable component builders, strict declarative validation, templates and safe app composition.",
-      "source": {
-        "path": ".mssr/knowledge/operations/bridge-app-runtime-component-authoring.md"
-      },
-      "topic": "operations",
-      "area": "app-runtime",
-      "stages": [],
-      "domains": [
-        "coding",
-        "openai-development"
-      ],
-      "actions": [
-        "design",
-        "create",
-        "edit",
-        "verify",
-        "test",
-        "maintain"
-      ],
-      "artifacts": [
-        "code",
-        "ui",
-        "mcp"
-      ],
-      "needs": [
-        "component-reuse",
-        "unit-tests"
-      ],
-      "signals": [],
-      "required": false,
-      "priority": 20,
-      "maxChars": 1800
-    },
-    {
-      "id": "bridge-app-runtime-typed-forms",
-      "kind": "state",
-      "description": "Reusable isolated typed form module, explicit proposal, validation and simulated MCP host transport.",
-      "source": {
-        "path": ".mssr/knowledge/operations/bridge-app-runtime-typed-forms.md"
-      },
-      "topic": "operations",
-      "area": "app-runtime",
-      "stages": [],
-      "domains": [
-        "coding",
-        "openai-development"
-      ],
-      "actions": [
-        "design",
-        "create",
-        "edit",
-        "verify",
-        "test",
-        "maintain"
-      ],
-      "artifacts": [
-        "code",
-        "ui",
-        "mcp"
-      ],
-      "needs": [
-        "component-reuse",
-        "unit-tests"
-      ],
-      "signals": [],
-      "required": false,
-      "priority": 20,
-      "maxChars": 2000
-    },
-    {
       "id": "bridge-app-runtime-form-integration",
       "kind": "state",
       "description": "Versioned form resource, persistent proposal dedup receiver, native ChatGPT acceptance complete.",
@@ -1780,43 +1719,6 @@
         "code",
         "ui",
         "mcp"
-      ],
-      "needs": [
-        "component-reuse",
-        "unit-tests",
-        "integrity-verification"
-      ],
-      "signals": [],
-      "required": false,
-      "priority": 20,
-      "maxChars": 2400
-    },
-    {
-      "id": "bridge-app-runtime-dynamic-form-registry",
-      "kind": "state",
-      "description": "Transactional dynamic catalog, per-form revisions, operator CLI and tested browser renderer reuse.",
-      "source": {
-        "path": ".mssr/knowledge/operations/bridge-app-runtime-dynamic-form-registry.md"
-      },
-      "topic": "operations",
-      "area": "app-runtime",
-      "stages": [],
-      "domains": [
-        "coding",
-        "openai-development"
-      ],
-      "actions": [
-        "design",
-        "create",
-        "edit",
-        "test",
-        "verify",
-        "maintain"
-      ],
-      "artifacts": [
-        "code",
-        "mcp",
-        "ui"
       ],
       "needs": [
         "component-reuse",
@@ -1951,6 +1853,206 @@
       "required": false,
       "priority": 25,
       "maxChars": 2500
+    },
+    {
+      "id": "bridge-gcode-workspace-g01b",
+      "kind": "state",
+      "description": "G01 native acceptance and next G02 gate",
+      "source": {
+        "path": ".mssr/knowledge/state/bridge-gcode-workspace-g01b.md"
+      },
+      "topic": "state",
+      "area": "gcode-workspace",
+      "stages": [],
+      "domains": [
+        "coding",
+        "other"
+      ],
+      "actions": [
+        "discover",
+        "edit",
+        "verify",
+        "review",
+        "maintain"
+      ],
+      "artifacts": [
+        "mcp",
+        "ui",
+        "code"
+      ],
+      "needs": [],
+      "signals": [
+        "reusable-pattern",
+        "tool-chain-needed"
+      ],
+      "required": false,
+      "priority": 20,
+      "maxChars": 2500
+    },
+    {
+      "id": "bridge-stateless-trace-owner-recovery-20261205",
+      "kind": "directive",
+      "description": "Regla reusable tras regresiones verificadas de owner delegado y caché de sesión.",
+      "source": {
+        "path": ".mssr/knowledge/operations/bridge-stateless-trace-owner-recovery-20261205.md"
+      },
+      "topic": "operations",
+      "area": "host-integration",
+      "stages": [
+        "start",
+        "resume",
+        "implement",
+        "verify",
+        "persist"
+      ],
+      "domains": [
+        "coding",
+        "filesystem",
+        "skill-system"
+      ],
+      "actions": [
+        "debug",
+        "recover",
+        "maintain",
+        "verify",
+        "edit",
+        "test",
+        "document"
+      ],
+      "artifacts": [
+        "mcp",
+        "code",
+        "skill"
+      ],
+      "needs": [
+        "integrity-verification",
+        "history-recovery",
+        "unit-tests",
+        "component-reuse"
+      ],
+      "signals": [
+        "error-observed",
+        "recovery-needed",
+        "repeated-friction",
+        "reusable-pattern"
+      ],
+      "required": false,
+      "priority": 90,
+      "maxChars": 1900
+    },
+    {
+      "id": "bridge-quietdesk-live-activation-20261205",
+      "kind": "state",
+      "description": "Authorized HTTP restart, live schemas, and two successful consumer audits.",
+      "source": {
+        "path": ".mssr/knowledge/state/bridge-quietdesk-live-activation-20261205.md"
+      },
+      "topic": "state",
+      "stages": [],
+      "domains": [
+        "coding",
+        "filesystem",
+        "agent-orchestration"
+      ],
+      "actions": [
+        "review",
+        "recover",
+        "verify",
+        "maintain"
+      ],
+      "artifacts": [
+        "repository",
+        "mcp",
+        "code"
+      ],
+      "needs": [
+        "integrity-verification",
+        "component-reuse"
+      ],
+      "signals": [
+        "reusable-pattern"
+      ],
+      "required": false,
+      "priority": 90,
+      "maxChars": 2700,
+      "area": "quietdesk"
+    },
+    {
+      "id": "blender-geometry-proxy-v6-20261207",
+      "kind": "memory",
+      "description": "Canonical schema-pinned offline Blender tool proxy.",
+      "source": {
+        "path": ".mssr/knowledge/operations/blender-geometry-proxy-v6-20261207.md"
+      },
+      "topic": "operations",
+      "area": "blender",
+      "stages": [],
+      "domains": [
+        "blender",
+        "coding"
+      ],
+      "actions": [
+        "maintain",
+        "edit",
+        "verify",
+        "discover"
+      ],
+      "artifacts": [
+        "mcp",
+        "code"
+      ],
+      "needs": [],
+      "signals": [],
+      "required": false,
+      "priority": 30,
+      "maxChars": 1300
+    },
+    {
+      "id": "blender-animation-proxy-candidate-20261208",
+      "kind": "memory",
+      "description": "Isolated six-tool Blender animation proxy candidate and coordinated activation gate",
+      "source": {
+        "path": ".mssr/knowledge/operations/blender-animation-proxy-candidate-20261208.md"
+      },
+      "topic": "operations",
+      "area": "animation",
+      "stages": [
+        "start",
+        "resume",
+        "implement",
+        "verify",
+        "persist",
+        "close"
+      ],
+      "domains": [
+        "blender",
+        "coding"
+      ],
+      "actions": [
+        "discover",
+        "analyze",
+        "review",
+        "verify",
+        "test",
+        "edit",
+        "document",
+        "maintain"
+      ],
+      "artifacts": [
+        "animation",
+        "mcp",
+        "code",
+        "document"
+      ],
+      "needs": [
+        "component-reuse",
+        "integrity-verification",
+        "unit-tests"
+      ],
+      "signals": [],
+      "required": false,
+      "priority": 94,
+      "maxChars": 1600
     }
   ]
 }

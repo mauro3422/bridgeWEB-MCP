@@ -141,6 +141,32 @@ try {
   assert.equal(await fs.readFile(fallbackTarget, "utf8"), "## Identity\nRecovered via delegated fallback.\n");
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(fallbackDir, "project-context.json"), "utf8")), manifest);
 
+  // Regression: a canonical, exclusively indexed whole-file core can block
+  // bootstrap just like a section, without becoming a general write capability.
+  const wholeRoot = path.join(sandbox, "whole-core-project");
+  const wholeDir = path.join(wholeRoot, ".mssr");
+  const wholeRef = ".mssr/knowledge/architecture/lab-promotion.md";
+  const wholeTarget = path.join(wholeRoot, wholeRef);
+  const wholeManifest = { schemaVersion: 1, core: [{
+    id: "lab-promotion", kind: "context", description: "Lab promotion rules",
+    source: { path: wholeRef }, maxChars: 200,
+  }], modules: [] };
+  const wholeText = "# Lab promotion\n" + "A".repeat(290) + "\n";
+  await fs.mkdir(path.dirname(wholeTarget), { recursive: true });
+  await fs.writeFile(wholeTarget, wholeText);
+  await fs.writeFile(path.join(wholeDir, "project-context.json"), JSON.stringify(wholeManifest));
+  assert.match((await callFresh("project_context_load", { projectRoot: wholeRoot, includeGuides: false })).error, /exceeds \d+ bytes/);
+  const forbiddenWholeWrite = await callFresh("write_text_file", { path: wholeTarget, content: "No" });
+  assert.equal(forbiddenWholeWrite.status, "mssr-lifecycle-preflight-required");
+  const wholeRepair = await callFresh("project_context_recover_core", {
+    projectRoot: wholeRoot, heading: "# Lab promotion", content: "Keep the promotion contract.", expectedSha256: hash(wholeText),
+  });
+  assert.equal(wholeRepair.recovered, true);
+  assert.equal(wholeRepair.scope, "single-existing-overbudget-whole-file-core");
+  assert.equal(wholeRepair.afterSha256, hash(await fs.readFile(wholeTarget, "utf8")));
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(wholeDir, "project-context.json"), "utf8")), wholeManifest);
+  assert.equal((await callFresh("project_context_load", { projectRoot: wholeRoot, includeGuides: false })).error, undefined);
+  console.log("Whole-file MCP regression PASS: real bootstrap failure, ordinary writes blocked, restricted recovery, bootstrap restored.");
   console.log("MSSR core recovery PASS: ordinary and delegated writes blocked; exact confirmed fallback restores overbudget core; hashes/manifest protected; writer preflight prevents recurrence.");
 } finally {
   observatory.closeMssrObservatoryForTests();

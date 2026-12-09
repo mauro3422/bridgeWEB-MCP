@@ -1,0 +1,10 @@
+import fs from "node:fs";import assert from "node:assert/strict";
+const h=fs.readFileSync("docs/geometry-lab/B93/workspace.mcp.html","utf8");
+const ids=["message","fit","fullscreen","projection","faces"];
+const icons=Object.fromEntries(ids.map(id=>{const m=h.match(new RegExp('<button id="'+id+'"[^>]*>(<svg[\\s\\S]*?<\\/svg>)<\\/button>'));assert.ok(m,id);return [id,m[1]]}));
+const orient=h.match(/<div id="orientation"[\s\S]*?<\/svg><\/div>/)?.[0];assert.ok(orient);
+const axes=h.split(/\r?\n/).find(s=>s.startsWith("function updateAxes()"));assert.ok(axes);
+const src='// Exact SVG controls and orientation logic from frozen Blender B9.3.\n'+Object.entries(icons).map(([k,v])=>'export const SVG_'+k.toUpperCase()+'=String.raw`'+v+'`;').join('\n')+'\nexport const XYZ_GIZMO=String.raw`'+orient.replace('class="chrome"','class="chrome"')+'`;\nexport const XYZ_UPDATE_SCRIPT=String.raw`'+axes+'`;\n';
+const p="src/viewport-svg-chrome.ts";
+if(fs.existsSync(p))assert.equal(fs.readFileSync(p,"utf8").replace(/\r\n/g,"\n"),src,"SVG extraction drift");else fs.writeFileSync(p,src,{flag:"wx"});
+console.log("Exact B9.3 SVG and XYZ extraction PASS");

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
+import path from "node:path";
 import { z } from "zod";
 import type { BridgeToolModule } from "./types.js";
 import { resolveToolPath } from "./shared/process.js";
@@ -144,7 +145,8 @@ function parseMcpText(result: Record<string, unknown>): unknown {
 }
 
 // Consume provider-owned editor observations, never infer a dialog from a timeout.
-const syncNoticeFingerprints = new Map<string, string>();
+const SYNC_REMINDER_MS = 30_000;
+const syncNoticeFingerprints = new Map<string, { fingerprint: string; emittedAt: number }>();
 function observeEditorSync(status: unknown): void {
   const detail = asRecord(status);
   const instances = Array.isArray(detail.instances) ? detail.instances.map(asRecord) : [detail];
@@ -159,8 +161,10 @@ function observeEditorSync(status: unknown): void {
     const recovery = recovered ? { resolved: true, observed_at: last.observed_at } : asRecord(state.recovery);
     const files = recovered ? last.files : state.files;
     const fingerprint = JSON.stringify([recovered ? last.disk_sha256 : state.disk_sha256, files, recovery.resolved, recovery.reason, recovered ? last.observed_at : state.observed_at]);
-    if (syncNoticeFingerprints.get(editorId) === fingerprint) continue;
-    syncNoticeFingerprints.set(editorId, fingerprint);
+    const previous = syncNoticeFingerprints.get(editorId);
+    const now = Date.now();
+    if (previous?.fingerprint === fingerprint && (state.active !== true || now - previous.emittedAt < SYNC_REMINDER_MS)) continue;
+    syncNoticeFingerprints.set(editorId, { fingerprint, emittedAt: now });
     if (syncNoticeFingerprints.size > 64) syncNoticeFingerprints.delete(syncNoticeFingerprints.keys().next().value!);
     const project = projectPath.replace(/\\/g, "/").split("/").filter(Boolean).at(-1) ?? projectPath;
     emitBridgeNotice({
@@ -168,8 +172,8 @@ function observeEditorSync(status: unknown): void {
       code: "godot-external-change-dialog",
       source: "godot-mcp",
       message: recovery.resolved === true
-        ? "Godot external-change dialog reloaded an equivalent project configuration; verify editor state."
-        : "Godot has an external-change dialog. Stop mutations until disk/editor synchronization is verified; do not choose Ignore.",
+        ? "Godot external-change dialog was resolved; verify the exact live and disk state."
+        : "Godot has an external-change dialog. The acting agent owns recovery before continuing: inspect exact project, preserve both versions, reconcile safely and verify sync inactive. Do not choose Ignore or bypass the guard.",
       details: { project, projectPath, editorInstanceId: editorId, files, mcpWriteMatches: (recovered ? last.mcp_write_matches : state.mcp_write_matches) === true, recovery },
       actions: [{ label: "Inspect Godot synchronization", toolName: "godot_mcp_status", arguments: {}, instruction: "Use provider evidence to reconcile the exact project; do not overwrite divergent buffers." }],
       dedupeKey: "godot-sync:" + editorId + ":" + createHash("sha256").update(fingerprint).digest("hex"),
@@ -187,6 +191,83 @@ async function getStatus(port: number, target?: GodotEditorTarget) {
     health,
     status: parseMcpText(status),
   };
+}
+
+// Generic disk writers have no editor transaction or reload receipt.
+ // Fail closed on existing scene files whenever editor state cannot prove the
+ // exact scene is closed. New files and non-Godot projects are unaffected.
+export async function assertGodotSceneDiskWriteAllowed(filePath: string, port = DEFAULT_GODOT_HTTP_PORT): Promise<void> {
+  const isConfig = path.basename(filePath).toLowerCase() === "project.godot";
+  if (!isConfig && !/\.(?:tscn|scn)$/i.test(filePath)) return;
+  let canonicalFile: string;
+  try { canonicalFile = await fs.realpath(filePath); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  let root = path.dirname(canonicalFile);
+  if (isConfig) {
+    const failConfig = (reason: string) => new Error("[godot-config-disk-write-blocked] " + reason +
+      " Use native ProjectSettings via Godot MCP; run test scenes explicitly. No file was written.");
+    let status: Record<string, unknown>;
+    try {
+      const health = await requestJson({ port, method: "GET", pathname: "/health", timeoutMs: 1800 });
+      if (health.server !== "godot-mcp-server") throw new Error("unexpected provider");
+      status = asRecord(parseMcpText(await providerTool("get_godot_status", {}, port, 2500)));
+      observeEditorSync(status);
+    } catch (error) { throw failConfig("Cannot prove the exact editor is offline: " + (error instanceof Error ? error.message : String(error))); }
+    const instances = Array.isArray(status.instances) ? status.instances.map(asRecord) : null;
+    if (!instances || status.editor_count !== instances.length || !instances.every(i => typeof i.project_path === "string" && typeof i.editor_instance_id === "string"))
+      throw failConfig("Provider editor inventory is incomplete.");
+    for (const instance of instances) {
+      let candidate: string;
+      try { candidate = await fs.realpath(String(instance.project_path)); }
+      catch { throw failConfig("Connected editor project identity could not be verified."); }
+      const key = (p: string) => process.platform === "win32" ? path.resolve(p).toLowerCase() : path.resolve(p);
+      if (key(candidate) === key(root)) throw failConfig("The exact project is open in Godot.");
+    }
+    return;
+  }
+  while (true) {
+    try {
+      if ((await fs.stat(path.join(root, "project.godot"))).isFile()) break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const parent = path.dirname(root);
+    if (parent === root) return;
+    root = parent;
+  }
+  const normalized = (value: string) => {
+    const resolved = path.resolve(value).replace(/\\/g, "/").replace(/\/$/, "");
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  };
+  const scene = "res://" + path.relative(root, canonicalFile).replace(/\\/g, "/");
+  const fail = (reason: string) => new Error("[godot-scene-disk-write-blocked] " + reason +
+    " Use native Godot scene tools for open scenes; reconnect the exact editor or reconcile the dialog first. No file was written.");
+  let state: Record<string, unknown>;
+  try {
+    const health = await requestJson({ port, method: "GET", pathname: "/health", timeoutMs: 1800 });
+    if (health.server !== "godot-mcp-server") throw new Error("unexpected provider");
+    const status = asRecord(parseMcpText(await providerTool("get_godot_status", {}, port, 2500, { projectPath: root })));
+    if (status.connected !== true || typeof status.project_path !== "string" ||
+        normalized(await fs.realpath(status.project_path)) !== normalized(root) ||
+        typeof status.editor_instance_id !== "string") throw new Error("exact editor not connected");
+    observeEditorSync(status);
+    const sync = asRecord(status.editor_sync_state);
+    if (sync.active !== false) throw new Error("editor sync state unresolved or unknown");
+    state = asRecord(parseMcpText(await providerTool("get_editor_scene_state", {}, port, 2500,
+      { editorInstanceId: status.editor_instance_id })));
+    if (state.ok === false || !Array.isArray(state.open_scenes) || !Array.isArray(state.unsaved_scenes) ||
+        !state.open_scenes.every((v) => typeof v === "string" && v.startsWith("res://")) ||
+        !state.unsaved_scenes.every((v) => typeof v === "string" && v.startsWith("res://"))) throw new Error("invalid scene state");
+  } catch (error) {
+    throw fail(error instanceof Error ? error.message : "editor state unavailable");
+  }
+  const equalScene = (v: unknown) => typeof v === "string" &&
+    normalized(path.join(root, v.slice(6))) === normalized(canonicalFile);
+  if ((state.open_scenes as unknown[]).some(equalScene) || (state.unsaved_scenes as unknown[]).some(equalScene))
+    throw fail("The exact scene is open in the editor: " + scene + ".");
 }
 
 type GodotToolClassification = "read-only" | "action";
@@ -239,9 +320,17 @@ async function safeQuery(toolName: string, args: Record<string, unknown>, port: 
   const exact = catalog.tools.find((tool) => tool.name === toolName);
   if (!exact) throw new Error(`Godot tool '${toolName}' is not exposed by the current live provider catalog.`);
   const response = await providerTool(toolName, args, port, timeoutMs, target);
+  // Read-only diagnostics remain available during a conflict, but always expose the active gate.
+  let editorSync: unknown;
+  try {
+    const detail = asRecord(parseMcpText(await providerTool("get_godot_status", {}, port, 2000, target)));
+    observeEditorSync(detail);
+    editorSync = detail.editor_sync_state;
+  } catch { /* do not discard successful read-only diagnostics */ }
   return {
     toolName,
     classification: "read-only",
+    ...(editorSync ? { editorSync } : {}),
     result: parseMcpText(response),
   };
 }
@@ -504,6 +593,7 @@ export const godotToolModule: BridgeToolModule = {
           projectName: instance.project_name,
           editorInstanceId: instance.editor_instance_id,
           connectedAt: instance.connected_at,
+          editorSync: instance.editor_sync_state,
           runtimeInstanceId: detail.runtime_instance_id,
           runtimeConnected: Boolean(detail.runtime_instance_id) && instance.project_path === detail.project_path,
           mode: detail.tool_mode,

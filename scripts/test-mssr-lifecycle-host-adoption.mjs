@@ -44,14 +44,14 @@ function payload(result) {
   return JSON.parse(text);
 }
 
-async function createSession(name) {
+async function createSession(name, requestMeta = {}) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const server = createBridgeServer();
   const client = new Client({ name: `lifecycle-host-${name}`, version: '1.0.0' }, { capabilities: {} });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   return {
     async call(toolName, args = {}) {
-      return payload(await client.callTool({ name: toolName, arguments: args }));
+      return payload(await client.callTool({ name: toolName, arguments: args, _meta: requestMeta }));
     },
     async close() {
       await client.close().catch(() => {});
@@ -171,6 +171,15 @@ try {
   const blockedWrite = await panelSession.call('write_text_file', { path: blockedFile, content: 'must stay blocked\n' });
   assert.equal(blockedWrite.status, 'mssr-lifecycle-preflight-required');
   assert.equal(blockedWrite.executed, false, 'The blocked write is explicitly not executed.');
+  assert.equal(blockedWrite.traceRetry?.mode, 'delegated');
+  assert.equal(blockedWrite.traceRetry?.toolName, 'bridge_tool_action');
+  assert.equal(blockedWrite.traceRetry?.targetTool, 'write_text_file');
+  assert.equal(blockedWrite.traceRetry?.confirmToolName, 'write_text_file');
+  assert.equal(blockedWrite.traceRetry?.automaticRetry, false);
+  assert.equal(blockedWrite.traceRetry?.sameOwnerRequired, true);
+  assert.equal(blockedWrite.traceRetry?.projectRootRequired, true);
+  assert.equal(blockedWrite.traceRetry?.traceIdSource, 'explicit-compatible-active-route');
+  assert.ok(!JSON.stringify(blockedWrite.traceRetry).includes('must stay blocked'), 'Retry advice must not echo payloads.');
   assert.equal(fs.existsSync(blockedFile), false, 'The blocked write must not create its target.');
 
   const pendingHistory = await panelSession.call('bridge_notice_history', {
@@ -532,11 +541,80 @@ try {
       && item.details?.workflowKey === ambiguousWorkflowKey
       && item.details?.correlation?.mode === 'owner-workflow'),
     'When multiple stale same-owner/workflow routes prevent safe attribution, the denial must remain visible and correlate only to the observed owner/workflow.');
+    assert.equal(ambiguousWrite.traceRetry?.mode, 'delegated');
+    assert.equal(ambiguousWrite.traceRetry?.automaticRetry, false);
+    assert.equal(ambiguousWrite.traceRetry?.traceId, undefined, 'Never guess a candidate trace.');
+    const explicitTargetA = path.join(ambiguousRoot, 'explicit-a.txt');
+    const explicitTargetB = path.join(ambiguousRoot, 'explicit-b.txt');
+    const freshA = await createSession('explicit-recovery-a');
+    const freshB = await createSession('explicit-recovery-b');
+    try {
+      const call = (session, traceId, target, content) => session.call('bridge_tool_action', {
+        toolName: 'write_text_file', confirmToolName: 'write_text_file',
+        traceId, projectRoot: ambiguousRoot, arguments: { path: target, content },
+      });
+      const [a, b] = await Promise.all([
+        call(freshA, routeA.traceId, explicitTargetA, 'explicit A'),
+        call(freshB, routeB.traceId, explicitTargetB, 'explicit B'),
+      ]);
+      assert.equal(fs.readFileSync(explicitTargetA, 'utf8'), 'explicit A', JSON.stringify(a));
+      assert.equal(fs.readFileSync(explicitTargetB, 'utf8'), 'explicit B', JSON.stringify(b));
+      const rejectedTarget = path.join(ambiguousRoot, 'wrong-owner.txt');
+      let rejected;
+      try {
+        rejected = await call(freshA, commercialBootstrap.traceId, rejectedTarget, 'must not write');
+      } catch (error) {
+        rejected = { error: String(error) };
+      }
+      assert.equal(fs.existsSync(rejectedTarget), false, JSON.stringify(rejected));
+      assert.match(JSON.stringify(rejected), /mssr-trace-owner-mismatch/);
+      const outsideTarget = path.join(commercialRoot, 'outside-declared-root.txt');
+      const outside = await call(freshA, routeA.traceId, outsideTarget, 'must not write');
+      assert.equal(outside.status, 'mssr-delegated-project-root-mismatch');
+      assert.equal(outside.executed, false);
+      assert.equal(fs.existsSync(outsideTarget), false);
+      const relative = await call(freshA, routeA.traceId, 'relative-target.txt', 'must not write');
+      assert.equal(relative.status, 'mssr-delegated-project-root-mismatch');
+      assert.equal(relative.executed, false);
+    } finally {
+      await freshA.close();
+      await freshB.close();
+    }
   } finally {
     await ambiguousSessionA.close();
     await ambiguousSessionB.close();
     await ambiguousSessionC?.close();
   }
+  // Historical multi-owner stateless sequence: read context A, then B, then
+  // explicitly bootstrap A. The last context lookup must not shadow the
+  // successfully selected route owner on the next transport.
+  const staleOwnerRoot = path.join(sandbox, 'stateless-owner-selected');
+  const staleOtherRoot = path.join(sandbox, 'stateless-context-other');
+  fs.mkdirSync(staleOwnerRoot, { recursive: true });
+  fs.mkdirSync(staleOtherRoot, { recursive: true });
+  const sharedMeta = { 'openai/session': 'isolated-stale-owner-20261205' };
+  const sw = 'isolated-stale-owner-workflow';
+  async function statelessCall(name, tool, args) {
+    const s = await createSession(name, sharedMeta);
+    try { return await s.call(tool, args); } finally { await s.close(); }
+  }
+  for (const projectRoot of [staleOwnerRoot, staleOtherRoot]) {
+    await statelessCall('context', 'project_context_load', {
+      projectRoot, workflowKey: sw, task: 'Read isolated context',
+      intent: { domains: ['filesystem'], actions: ['review'], risk: 'read-only', ambiguity: 'low', signals: ['nominal'] },
+    });
+  }
+  const routeSession = await createSession('route-selected-owner', sharedMeta);
+  let selectedRoute;
+  try { selectedRoute = await bootstrapOwner(routeSession, staleOwnerRoot, 'stale-owner-selected', sw); }
+  finally { await routeSession.close(); }
+  assert.ok(selectedRoute.traceId);
+  const selectedTarget = path.join(staleOwnerRoot, 'stateless-owner.txt');
+  const selectedWrite = await statelessCall('selected-write', 'write_text_file', {
+    path: selectedTarget, content: 'selected owner',
+  });
+  assert.equal(fs.existsSync(selectedTarget), true, JSON.stringify(selectedWrite));
+  assert.equal(fs.readFileSync(selectedTarget, 'utf8'), 'selected owner');
 } finally {
   await panelSession.close();
   await commercialSession.close();

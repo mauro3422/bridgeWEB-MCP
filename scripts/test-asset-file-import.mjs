@@ -8,7 +8,11 @@ const sandbox=fs.mkdtempSync(path.join(os.tmpdir(),"bridge-general-assets-"));
 process.env.NODE_ENV="test";
 process.env.BRIDGE_MCP_TEST_ASSET_LOCALHOST="1";
 process.env.BRIDGE_MCP_ALLOWED_ROOTS=[sandbox,process.cwd()].join(path.delimiter);
-const {createDefaultToolRegistry}=await import("../dist/tool-registry.js");
+const testSource=process.env.BRIDGE_ASSET_TEST_SOURCE==="1";
+const {assetFileDownloadHosts}=await import(testSource?"../src/tools/asset-file-tools.ts":"../dist/tools/asset-file-tools.js");
+assert.deepEqual(assetFileDownloadHosts(""),["files.oaiusercontent.com","sdmntprbrazilsouth.oaiusercontent.com"]);
+assert.deepEqual(assetFileDownloadHosts(" files.oaiusercontent.com "),["files.oaiusercontent.com"]);
+const {createDefaultToolRegistry}=await import(testSource?"../src/tool-registry.ts":"../dist/tool-registry.js");
 const reg=createDefaultToolRegistry();
 const schema=reg.tools.find(x=>x.name==="asset_import_files");
 assert(schema,"asset_import_files not registered");
@@ -21,7 +25,9 @@ const wav=Buffer.from("RIFFabcdWAVEfmt sample wav","ascii");
 const mp4=Buffer.from([0,0,0,24,...Buffer.from("ftypmp42x"),0,0,0,0,1,2,3,4,5,6]);
 const gif89=Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7","base64");
 const gif87=Buffer.concat([Buffer.from("GIF87a"),gif89.subarray(6)]);
-const body={"/img":png,"/audio":wav,"/video":mp4,"/gif89":gif89,"/gif87":gif87};
+// Compressed .blend-shaped fixture: importer transports bytes without opening Blender.
+const compressedBlend=Buffer.from([0x28,0xb5,0x2f,0xfd,1,2,3,4,5,6]);
+const body={"/img":png,"/audio":wav,"/video":mp4,"/gif89":gif89,"/gif87":gif87,"/blend":compressedBlend};
 let requestCount=0;
 const observedHosts=[];
 const observedAcceptEncodings=[];
@@ -55,6 +61,10 @@ try {
  }
  await assert.rejects(reg.call("asset_import_files",{files:[{download_url:base+"/gif89",file_id:"wrong-mime",mime_type:"image/png"}],targets:[{outputPath:path.join(sandbox,"wrong.gif")}]}),/Declared MIME differs/);
  assert(!fs.existsSync(path.join(sandbox,"wrong.gif")));
+ const blendTarget=path.join(sandbox,"fixture.blend");
+ const blend=await reg.call("asset_import_files",{files:[{download_url:base+"/blend",file_id:"blend-fixture",mime_type:"application/octet-stream",file_name:"fixture.blend"}],targets:[{outputPath:blendTarget,expectedBytes:compressedBlend.length,expectedSha256:sha(compressedBlend)}]});
+ assert.equal(blend.saved[0].sha256,sha(compressedBlend));
+ assert.deepEqual(fs.readFileSync(blendTarget),compressedBlend);
  const beforeUnknownHost=requestCount;
  await assert.rejects(reg.call("asset_import_files",{files:[{download_url:"https://files.oaiusercontent.com.attacker.invalid/file?token=PRIVATE_TEST",file_id:"unknown-host"}],targets:[{outputPath:path.join(sandbox,"unknown.gif")}]}),e=>e.message.includes("files.oaiusercontent.com.attacker.invalid")&&!e.message.includes("PRIVATE_TEST")&&!e.message.includes("/file?"));
  assert.equal(requestCount,beforeUnknownHost);

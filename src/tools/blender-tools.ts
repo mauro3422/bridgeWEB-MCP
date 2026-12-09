@@ -9,8 +9,8 @@ import { resolveToolPath, runProcess } from "./shared/process.js";
 
 const DEFAULT_BLENDER_EXE = "D:\\SteamLibrary\\steamapps\\common\\Blender\\blender.exe";
 const DEFAULT_BLENDER_HOST = "127.0.0.1";
-const DEFAULT_BLENDER_PORT = 9877;
 const STANDALONE_BLENDER_MCP_PORT = 9878;
+const DEFAULT_BLENDER_PORT = STANDALONE_BLENDER_MCP_PORT;
 const DEFAULT_SOCKET_TIMEOUT_MS = 180_000;
 const MAX_SOCKET_RESPONSE_BYTES = 20 * 1024 * 1024;
 const MAX_CODE_CHARS = 100_000;
@@ -67,22 +67,22 @@ async function blenderAutostartStatus(versionLine: string | null): Promise<Recor
     versionFolder,
     "scripts",
     "addons",
-    "mauro_blender_bridge",
+    "mauro_blender_mcp",
     "__init__.py",
   );
   try {
     const content = await fs.readFile(addonPath, "utf8");
     return {
       supported: true,
-      installed: content.includes("MAURO_BLENDER_BRIDGE_ADDON=1"),
-      mode: "enabled-addon",
+      installed: content.includes("Mauro Blender MCP"),
+      mode: "standalone-addon",
       addonPath,
       versionFolder,
       bytes: Buffer.byteLength(content, "utf8"),
-      sourceCurrent: content.toLowerCase().includes(bridgeIntegrationPath("mauro_blender_bridge.py").toLowerCase()),
+      enabledVerifiedBy: "interactive.connection",
     };
   } catch {
-    return { supported: true, installed: false, mode: "enabled-addon", addonPath, versionFolder };
+    return { supported: true, installed: false, mode: "standalone-addon", addonPath, versionFolder };
   }
 }
 
@@ -557,7 +557,7 @@ async function launchBlenderInstance(blendFile: string | undefined, port: number
     detached: true,
     stdio: "ignore",
     windowsHide: false,
-    env: { ...process.env, BRIDGE_BLENDER_PORT: String(port) },
+    env: { ...process.env, MAURO_BLENDER_MCP_PORT: String(port) },
   });
   child.unref();
 
@@ -584,7 +584,12 @@ async function openBlender(blendFile: string | undefined, port: number) {
     }
     return { launched: false, alreadyConnected: true, port, blendFile: connectedBlendFile, exactTargetMatch: requestedBlendFile ? true : null, ping };
   } catch (error) {
-    if (String(error).includes("already owned by")) throw error;
+    // A timeout or a protocol failure does not prove Blender is absent.
+    if (!String(error).includes("ECONNREFUSED")) throw error;
+    const inventory = await blenderProcessInventory();
+    if (inventory.count !== 0) {
+      throw new Error(`Blender is already running or its process inventory could not be verified; refusing a duplicate launch on port ${port}. Check blender_status (canonical standalone port 9878). No process was closed.`);
+    }
     return await launchBlenderInstance(requestedBlendFile ?? undefined, port);
   }
 }

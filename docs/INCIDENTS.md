@@ -2351,3 +2351,14 @@ Status: recovery policy deployed; startup latency cause partially localized; ful
 
 ## 2026-12-01 — Scheduler action update disables watchdog
 Observed during tunnel 0.0.21 activation, task Settings.Enabled=false after Set-ScheduledTask; old supervisor exited but HTTP/tunnel survived. Explicit Enable-ScheduledTask allowed transfer, tunnel-only restart and actual host reconnection. Final repeated readback Running, Enabled=true, logon trigger enabled, 999 retries/PT0S/IgnoreNew, new tunnel PID14788, HTTP PID19504 unchanged. Guard patched with post-action enable check, syntax PASS (not replayed). Exact OS behavior beyond observed transition unestablished. Host metadata refresh remains independent: only probe absent from 197/198; official Refresh workflow required. Trace mssr-20261201235118-49304af7-2a3; evidence in continuity release handoff.
+
+
+## 2026-12-04 — FDM deliveries: missing maintenance checkpoint at close
+
+**Status:** Caller-ordering cause verified; protocol recovery confirmed at runtime. No guard change or rewrite of historical outcomes.
+
+**Evidence:** Bambu trace `mssr-20261205022149-a09deb2b-5df` closed partial: verification/persistence complete, maintenance pending. Its 382 tests and persisted semantic-gauge handoff SHA 1346dc30 remain valid. Read-only MSSR diagnostic trace `mssr-20261205023458-833c5df8-a80` closed successfully after loading the required maintenance skill and recording phase_completed at close, then outcome. This matches the 2026-09-30 incident.
+
+**Prevention:** Finish writes and verification, record verification/persistence as applicable, replan close with the same owner/trace. Consume required context, load any required skills still pending and perform actual maintenance review. If review needs writes, return to persist/verify and replan close after them. Record phase_completed at stage close with maintenance in completedPhases and real evidence; record exactly one outcome without further mutation. If rejected, inspect mssr_trace_evidence.lifecycle.closure.nextRequiredAction; satisfy the actual obligation. Do not bypass the guard or mark unperformed phases complete. Preserve terminal partial outcomes and open a new trace for follow-up.
+
+**Scope:** This is caller procedure, not evidence of a new router/runtime defect. Bridge and MSSR context manifests valid; health watch for independent context debt. FDM geometry and physical-tolerance work remain owned by Blender/Bambu/Auro.

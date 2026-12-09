@@ -93,6 +93,42 @@ async function check(modern, session) {
     const failure = await request("resources/read", {uri: unknown}, modern, session);
     assert.ok(failure.message.error, "Unknown or private URI must fail: " + unknown);
   }
+  if (process.env.BRIDGE_TEST_GCODE_SNAPSHOT) {
+    const snapshotId=process.env.BRIDGE_TEST_GCODE_SNAPSHOT;
+    const gcodeUri=list.tools.find(t=>t.name==="gcode_workspace_open")?._meta?.ui?.resourceUri;
+    assert.equal(gcodeUri,"ui://mauroprime/gcode-workspace/v3.html");
+    assert.equal(list.tools.find(t=>t.name==="gcode_workspace_open").annotations.readOnlyHint,true);
+    assert.ok(resources.resources.some(r=>r.uri===gcodeUri&&r.mimeType===mime));
+    const page=result(await request("resources/read",{uri:gcodeUri},modern,session)).contents[0];
+    assert.match(page.text,/G-Code Workspace/);assert.match(page.text,/pointerdown/);
+    assert.deepEqual(page._meta.ui.csp.connectDomains,[]);
+    assert.deepEqual(page._meta["openai/ui"].availableDisplayModes,["inline","fullscreen"]);
+    const opened=result(await request("tools/call",{name:"gcode_workspace_open",arguments:{snapshotId}},modern,session)).structuredContent;
+    assert.equal(opened.schema,"gcode-workspace-v1");assert.equal(opened.snapshotId,snapshotId);assert.equal(opened.writes,false);
+    assert.equal(opened.semantics,"extrusion centerlines; parsed extrusion Z; no travel or line-index guarantee");
+    assert.ok(opened.segments.length>0&&opened.heights.length>0);
+    if(process.env.BRIDGE_TEST_GCODE_VISUAL==="1"){assert.deepEqual(opened.visual.filamentColors,["#000000","#64A83E"]);assert.equal(opened.visual.sourceLines.length,opened.segments.length);assert.equal(opened.visual.roles.filter(r=>r==="tower").length,692);assert.equal(opened.visual.wholeFilePurge.changePurgeFilamentMm,195.802);}
+    if(process.env.BRIDGE_TEST_GCODE_BASELINE){
+      const baseline=JSON.parse(await fs.readFile(process.env.BRIDGE_TEST_GCODE_BASELINE,"utf8"));
+      if(process.env.BRIDGE_TEST_GCODE_VERSION){
+        const verify=baseline.tools.find(t=>t.name==="bridge_verify_all");
+        assert.ok(["0.6.206","0.6.207","0.6.208"].includes(verify.inputSchema.properties.expectedServerVersion.default));
+        verify.inputSchema.properties.expectedServerVersion.default=process.env.BRIDGE_TEST_GCODE_VERSION;
+      }
+      const sortBy=(a,k)=>[...a].sort((x,y)=>x[k].localeCompare(y[k]));
+      assert.deepEqual(sortBy(list.tools.filter(t=>t.name!=="gcode_workspace_open"),"name"),sortBy(baseline.tools.filter(t=>t.name!=="gcode_workspace_open"),"name"));
+      assert.deepEqual(sortBy(resources.resources.filter(r=>r.uri!==gcodeUri),"uri"),sortBy(baseline.resources,"uri"));
+      const {createHash}=await import("node:crypto");
+      for(const r of baseline.resources){const old=result(await request("resources/read",{uri:r.uri},modern,session)).contents[0];assert.equal(createHash("sha256").update(old.text).digest("hex"),baseline.hashes[r.uri]);}
+      console.log(JSON.stringify({baselineParity:true,protocol:modern?"2026-07-28":"2025-06-18",oldTools:baseline.tools.length,oldResources:baseline.resources.length}));
+    }
+    for(const args of [{snapshotId:"../outside"},{snapshotId:"0".repeat(64)},{snapshotId,path:"C:/Windows/win.ini"}]){
+      const failure=await request("tools/call",{name:"gcode_workspace_open",arguments:args},modern,session);
+      assert.ok(!failure.message.result?.structuredContent,"Invalid snapshot request returned data");
+      assert.ok(failure.message.error||failure.message.result?.isError||failure.message.result?.content?.some(c=>c.type==="text"&&c.text.includes("error")),"Invalid snapshot request was not rejected");
+    }
+    console.log(JSON.stringify({gcodeWorkspace:true,protocol:modern?"2026-07-28":"2025-06-18",snapshotId,segments:opened.segments.length,heights:opened.heights.length,negativeCases:3}));
+  }
   if (process.env.BRIDGE_TEST_GEOMETRY_PATCH === "1") {
     const geometryUri="ui://mauroprime/geometry-patch/v1.html";
     const open=list.tools.find(t=>t.name==="geometry_patch_open");

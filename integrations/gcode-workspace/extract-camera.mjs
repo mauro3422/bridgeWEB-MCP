@@ -1,0 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+const root=process.cwd(), v=fs.readFileSync(path.join(root,"src/geometry-lab/viewer.ts"),"utf8"),p=fs.readFileSync(path.join(root,"src/geometry-lab/viewer-pointer-menu.ts"),"utf8");
+const get=(s,name)=>{const m=s.match(new RegExp("function "+name+"\\([^\\n]*"));assert(m,name);return m[0].replace(/\r$/,"")};
+const fragments={VIEWPORT_ROTATE_SCRIPT:get(v,"rotate"),VIEWPORT_PROJECT_SCRIPT:[get(v,"projectRotated"),get(v,"project")].join("\n"),VIEWPORT_GRID_SCRIPT:get(v,"grid"),VIEWPORT_POSITION_SCRIPT:get(p,"position")};
+for(const [key,value] of Object.entries(fragments))assert(!value.includes("`")&&!value.includes("${"),key);
+const shared=path.join(root,"src/viewport-camera-script.ts");
+const generated="// Shared viewport projection/grid/pointer-coordinate fragments extracted from Geometry Workspace B9.3.\n// Consumers provide the documented browser scope; no mesh-specific edit actions.\n"+Object.entries(fragments).map(([k,x])=>"export const "+k+"=String.raw`"+x+"`;\n").join("");
+if(fs.existsSync(shared))assert.equal(fs.readFileSync(shared,"utf8").replace(/\r\n/g,"\n"),generated,"Source extraction drift");else fs.writeFileSync(shared,generated,{flag:"wx"});
+console.log("G01 extraction verified against frozen Geometry Workspace B9.3; original source untouched.");

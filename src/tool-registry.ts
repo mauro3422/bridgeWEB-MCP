@@ -5,6 +5,8 @@ import { createLocalFileResourceRegistry, type LocalFileResourceRegistry } from 
 import { bambuMcpConnectionToolModule } from "./tools/bambu-mcp-connection.js";
 import { blenderToolModule } from "./tools/blender-tools.js";
 import { blenderStandaloneProxyToolModule } from "./tools/blender-standalone-proxy-tools.js";
+import { blenderAnimationProxyToolModule } from "./tools/blender-animation-proxy-tools.js";
+import { blenderGeometryProxyToolModule } from "./tools/blender-geometry-proxy-tools.js";
 import { bridgeOpsToolModule } from "./tools/bridge-ops.js";
 import { bridgeWorkflowToolModule } from "./tools/bridge-workflow.js";
 import { cacheToolModule } from "./tools/cache-tools.js";
@@ -37,6 +39,7 @@ import { workflowGuideToolModule } from "./tools/workflow-guide-tools.js";
 import { whiteboardToolModule } from "./tools/whiteboard-tools.js";
 import { windowsAdminToolModule } from "./tools/windows-admin-tools.js";
 import { quietDeskToolModule } from "./tools/quietdesk-tools.js";
+import { contentNotesToolModule } from "./tools/contentnotes-mcp.js";
 import { storageGrowthToolModule } from "./tools/storage-growth-tools.js";
 import { mssrSemanticEvidenceToolModule } from "./tools/mssr-semantic-evidence-tools.js";
 import { mssrProjectContextRefSplitToolModule } from "./tools/mssr-project-context-ref-split-tools.js";
@@ -47,6 +50,7 @@ import { buildBridgeToolFrictionProjection } from "./mssr-tool-friction.js";
 import type { BridgeMssrLifecycleMetadata, BridgeToolCallContext, BridgeToolMetadata, BridgeToolModule, BridgeToolRegistry, BridgeToolSchema, BridgeToolUsageGuidance } from "./tools/types.js";
 
 const readOnlyToolNames = new Set([
+  "contentnotes_workspace_summary", "contentnotes_notes_search", "contentnotes_note_read", "contentnotes_graph_neighbors", "contentnotes_outline_read",
   "system_info", "list_dir", "read_text_file", "list_files_smart", "read_file_lines", "read_many_files", "search_files", "storage_growth_scan",
   "mssr_librarian_search", "mssr_librarian_fetch", "mssr_librarian_evidence_pack", "mssr_semantic_evidence_synthesis_preview",
   "terminal_read", "terminal_list", "work_peek", "work_show",
@@ -97,10 +101,11 @@ const aliasTargets = new Map<string, string>([
 const fallbackToolNames = new Set(["bridge_tool_query", "bridge_tool_action", "image_asset_save"]);
 const aggregatorToolNames = new Set(["bridge_metrics_query", "bridge_verify_all", "bridge_health", "bridge_self_check", "skill_bootstrap"]);
 const providerProxyToolNames = new Set([
+  "contentnotes_workspace_summary", "contentnotes_notes_search", "contentnotes_note_read", "contentnotes_graph_neighbors", "contentnotes_outline_read",
   "roblox_mcp_status", "roblox_mcp_tool_list", "roblox_mcp_studio_list", "roblox_mcp_query", "roblox_mcp_action",
   "godot_mcp_status", "godot_mcp_tool_list", "godot_mcp_instance_list", "godot_mcp_query", "godot_mcp_action",
   "bambu_mcp_status", "bambu_mcp_tool_list", "bambu_mcp_tool_call", "bambu_mcp_reconnect",
-  "quietdesk_status", "quietdesk_desktop_snapshot", "quietdesk_desktop_coverage", "quietdesk_desktop_candidates", "quietdesk_desktop_semantic_context", "quietdesk_desktop_capture", "quietdesk_runtime_telemetry", "quietdesk_execute_semantic",
+  "quietdesk_status", "quietdesk_desktop_snapshot", "quietdesk_desktop_coverage", "quietdesk_desktop_candidates", "quietdesk_desktop_semantic_context", "quietdesk_desktop_capture", "quietdesk_capture_view", "quietdesk_release_capture", "quietdesk_cooperative_qa", "quietdesk_headless_qa", "quietdesk_runtime_telemetry", "quietdesk_execute_semantic",
 ]);
 const protectedToolNames = new Set([
   "bridge_tool_schema", "bridge_tool_audit", "bridge_tool_query", "bridge_tool_action", "bridge_connector_catalog_compare", "project_context_load", "project_context_audit", "project_context_health", "project_context_modularization_plan", "project_context_initialize", "project_context_update", "project_context_recover_core", "project_context_capture",
@@ -126,12 +131,12 @@ const mssrPersistToolNames = new Set(["git_commit_all", "roblox_place_save", "bi
 const mssrExternalSideEffectToolNames = new Set([
   "remote_node_exec", "remote_node_upload_file", "roblox_mcp_action", "godot_mcp_action", "godot_scene_open",
   "whiteboard_add_text", "whiteboard_add_svg", "whiteboard_add_diagram", "whiteboard_insert_image",
-  "quietdesk_execute_semantic",
+  "quietdesk_execute_semantic", "quietdesk_cooperative_qa", "quietdesk_headless_qa",
   "mssr_librarian_jev_select",
   "mssr_semantic_evidence_relation_review",
   "mssr_project_context_ref_split_plan",
 ]);
-const mssrTrivialInspectToolNames = new Set(["whiteboard_capture_pc_view", "quietdesk_desktop_capture"]);
+const mssrTrivialInspectToolNames = new Set(["whiteboard_capture_pc_view", "quietdesk_desktop_capture", "quietdesk_capture_view", "quietdesk_release_capture"]);
 
 const toolUsageGuidance = new Map<string, BridgeToolUsageGuidance>([
   ["bridge_cross_repo_transaction", {
@@ -697,9 +702,12 @@ const defaultToolModules: readonly BridgeToolModule[] = [
   bambuMcpConnectionToolModule,
   blenderToolModule,
   blenderStandaloneProxyToolModule,
+  blenderAnimationProxyToolModule,
+  blenderGeometryProxyToolModule,
   godotToolModule,
   whiteboardToolModule,
   quietDeskToolModule,
+  contentNotesToolModule,
   mssrSemanticEvidenceToolModule,
   mssrProjectContextRefSplitToolModule,
   windowsAdminToolModule,

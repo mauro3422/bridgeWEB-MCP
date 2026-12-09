@@ -9,6 +9,7 @@ import { APP_RUNTIME_V2_HTML } from "./app-runtime-v2-resource.js";
 import {workspaceImport,workspaceOpen,workspaceDraft,workspaceIdSchema} from "./geometry-lab/workspace.js";
 import {WORKSPACE_URI,WORKSPACE_LEGACY_URI,WORKSPACE_HTML} from "./geometry-lab/viewer.js";
 import {geometryCandidateResources,geometryCandidateToolModule} from "./geometry-lab/candidate-tools.js";
+import {GCODE_WORKSPACE_OPEN,gcodeLegacyResource,gcodeV2Resource,gcodeCandidateResource,gcodeCandidateDescriptor,openGcodeSnapshot} from "./gcode-workspace/snapshot.js";
 import { MCP_APP_PROBE_HTML } from "./mcp-apps-probe-resource.js";
 import { GEOMETRY_VIEWPORT_URI, GEOMETRY_VIEWPORT_OPEN, GEOMETRY_VIEWPORT_HTML } from "./geometry-viewport-resource.js";
 import { attachLocalImages, imageToolModule } from "./tools/image-tools.js";
@@ -59,6 +60,9 @@ export function createMcpAppResourceRegistry(resources: readonly BridgeMcpAppRes
 const probeHtml = MCP_APP_PROBE_HTML;
 export const bridgeMcpAppResources = createMcpAppResourceRegistry([
   ...geometryCandidateResources,
+  gcodeLegacyResource,
+  gcodeV2Resource,
+  gcodeCandidateResource,
   {uri:FORM_V2_URI,name:"MauroPrime Dynamic Forms",description:"Trusted catalog-defined form proposals with current revision checks; no execution",html:FORM_V2_HTML},
   {uri:FORM_URI,name:"MauroPrime Forms",description:"Revision-bound typed form proposals; synthetic demonstration, no action execution",html:FORM_HTML},
   { uri: APP_RUNTIME_URI, name: "App Runtime", description: "Read-only declarative application shell", html: APP_RUNTIME_HTML },
@@ -73,7 +77,7 @@ export const bridgeMcpAppResources = createMcpAppResourceRegistry([
 
 export const mcpAppsToolModule: BridgeToolModule = {
   name: "mcp-apps",
-  tools: [...geometryCandidateToolModule.tools,...dynamicFormToolModule.tools,{
+  tools: [...geometryCandidateToolModule.tools,...dynamicFormToolModule.tools,gcodeCandidateDescriptor,{
     name:FORM_OPEN,description:"Open the fixed synthetic typed form. Review and explicitly send a proposal to chat. No execution or filesystem mutation.",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},_meta:{ui:{resourceUri:FORM_URI,visibility:["model"]}},
   },{
     name:FORM_RECEIVE,description:"Register a received user form proposal for review only. Validate current trusted revision and values, deduplicate by proposal ID and fingerprint. Stores only receipt metadata; never executes or authorizes actions. Call only for an explicitly submitted user proposal.",inputSchema:formReceiveSchema,annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false},metadata:{role:"dedicated",family:"mcp-apps",lifecycle:"stable",mssrLifecycle:{effect:"persist",scale:"unknown"},usage:{prerequisites:["Only register an explicitly submitted user proposal. Preserve its ID and revision. Receipt does not authorize execution."],preflightTools:["skill_bootstrap"]}},
@@ -130,6 +134,7 @@ export const mcpAppsToolModule: BridgeToolModule = {
   handlers: {
     ...geometryCandidateToolModule.handlers,
     ...dynamicFormToolModule.handlers,
+    [GCODE_WORKSPACE_OPEN]: async args => openGcodeSnapshot(z.object({snapshotId:z.string().regex(/^[a-f0-9]{64}$/)}).strict().parse(args).snapshotId),
     [FORM_OPEN]:formOpen,
     [FORM_RECEIVE]:formReceive,
     [APP_RUNTIME_V2_OPEN]:appRuntimeV2Read,
@@ -161,6 +166,7 @@ export const mcpAppsToolModule: BridgeToolModule = {
 export function mcpAppStructuredContent(toolName: string | undefined, payload: unknown): Record<string, unknown> | undefined {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return undefined;
   const value = payload as Record<string, unknown>;
+  if (toolName===GCODE_WORKSPACE_OPEN&&value.schema==="gcode-workspace-v1"&&value.writes===false)return value;
   if (toolName===FORM_OPEN&&value.schema==="mauroprime-form-open-v1"&&value.writes===false)return value;
   if ((toolName===FORM_V2_OPEN||toolName===FORM_V2_READ)&&value.schema==="mauroprime-form-open-v2"&&value.writes===false)return value;
   if ((toolName===APP_RUNTIME_V2_OPEN||toolName===APP_RUNTIME_V2_READ)&&value.schema==="mauroprime-app-runtime-v2"&&value.writes===false)return value;

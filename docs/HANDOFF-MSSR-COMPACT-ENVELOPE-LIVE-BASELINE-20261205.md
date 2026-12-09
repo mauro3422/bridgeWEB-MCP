@@ -1,0 +1,9 @@
+# Compact MSSR fix — qualification against the observed live build
+
+2026-12-05. Active Bridge reports 0.6.209, boot e6400b18-440e-4744-9e2e-1edae64aae19, catalog 230 / a27d423f585cd000; last restart 17:07:20 UTC was the QuietDesk update. No deployment took place.
+
+Staging directory `.tmp/mssr-live-baseline-7OMlox`: rollback-dist is a byte-identical snapshot of 162 regular files from on-disk dist, with SHA-256 manifest in qualification.json. candidate-dist differs only in tools/skill-catalog-tools.js from local commit 09583ef. Baseline JS SHA-256 `c799db13826904606f556d3ed2d2d4f8043f6b424dfb19bb5de6d5560b528168`; candidate `e54685b0fcca6d6afdd4612a4ffe2bf5359878aeff8344c3d6b5272e790c752d`. Baseline and candidate catalog schemas are identical; their 230 names match the reported running catalog, including G-code and the two active QuietDesk operations. Capture-view auto-release candidate is intentionally not pulled in.
+
+The hybrid candidate passed the full isolated context continuation suite, including the 12,000-character exact-once chain, true oversize failure and 18,000-character cases. No live files, boot identity, registry, tunnel or watchdog were changed. Matching disk catalog is not proof of memory provenance for every lazy module.
+
+Before any activation: verify live boot and all artifact hashes still match; if they drift, rebuild qualification from the new baseline. Check active work and avoid interrupting unrelated processes. Obtain an independently usable Windows rollback path that can restore the original exact artifact and request restart even if Bridge is unavailable. After activation, verify a new boot, old catalog hash, correct artifact identity and readiness; then run bounded smoke tests. Roll back on any mismatch. Do not deploy a complete mixed build or bundle unrelated pending changes.

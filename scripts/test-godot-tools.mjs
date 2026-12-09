@@ -21,6 +21,10 @@ const advertisedTools = [
   { name: 'set_open_scenes', description: 'Replace the exact editor scene set.', inputSchema: { type: 'object' } },
 ];
 const observedCalls = [];
+let syncFixture = null;
+let offlineFixture = false;
+const configFixture = path.join(tempRoot, 'project.godot');
+await fs.writeFile(configFixture, 'config_version=5\n');
 let openScenePaths = ['res://demo/instance_host.tscn', 'res://demo/instanced_component.tscn'];
 let unsavedScenePaths = [];
 let activeScenePath = 'res://demo/instance_host.tscn';
@@ -57,6 +61,14 @@ const server = http.createServer(async (req, res) => {
           { project_path: 'C:/Dev/other/', project_id: 'fedcba9876543210', project_name: 'Other Godot', editor_instance_id: 'editor-other', connected_at: '2026-08-14T00:00:01.000Z' },
         ],
       };
+      if (syncFixture) {
+        payload.project_path = tempRoot;
+        payload.editor_instance_id = 'editor-sync-fixture';
+        payload.editor_sync_state = syncFixture;
+        payload.instances = offlineFixture ? [] : [{ project_path: tempRoot, editor_instance_id: 'editor-sync-fixture', editor_sync_state: syncFixture }];
+        payload.editor_count = payload.instances.length;
+        payload.connected = !offlineFixture;
+      }
     } else if (body.name === 'read_scene') {
       payload = { scene_path: body.args.scene_path, root: { name: 'Root', type: 'Node3D', children: [] } };
     } else if (body.name === 'scene_tree_dump') {
@@ -134,6 +146,20 @@ try {
   });
   assert.equal(scene.classification, 'read-only');
   assert.equal(scene.result.root.name, 'Root');
+
+  const { assertGodotSceneDiskWriteAllowed } = await import('../dist/tools/godot-tools.js');
+  syncFixture = { active: true, files: ['project.godot'], recovery: { resolved: false }, observed_at: '2026-12-07T00:00:00Z' };
+  const blockedRead = await registry.call('godot_mcp_query', { port, toolName: 'read_scene', arguments: { scene_path: 'res://main.tscn' } });
+  assert.equal(blockedRead.editorSync.active, true);
+  const blockedInstances = await registry.call('godot_mcp_instance_list', { port });
+  assert.equal(blockedInstances.instances[0].editorSync.active, true);
+  await assert.rejects(assertGodotSceneDiskWriteAllowed(configFixture, port), /godot-config-disk-write-blocked.*exact project is open/);
+  assert.equal(await fs.readFile(configFixture, 'utf8'), 'config_version=5\n');
+  await assert.rejects(registry.call('godot_mcp_action', { port, toolName: 'create_scene', arguments: { scene_path: 'res://blocked.tscn' } }), /external-change dialog is unresolved/);
+  offlineFixture = true;
+  await assertGodotSceneDiskWriteAllowed(configFixture, port);
+  offlineFixture = false;
+  syncFixture = null;
 
   await assert.rejects(
     registry.call('godot_mcp_query', {

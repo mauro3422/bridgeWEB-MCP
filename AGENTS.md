@@ -15,6 +15,9 @@ Stack principal:
 - OpenAI Secure MCP Tunnel con `tunnel-client`
 - métricas locales con `node:sqlite`
 
+## Godot — recuperación de persistencia
+- Antes y después de lotes de mutación de un proyecto Godot abierto consultar `godot_mcp_status` (identidad exacta); atender `godot-external-change-dialog` aunque el notice ya se haya drenado. El agente debe reconciliar de forma segura y verificar sync inactivo; no derivar el aviso rutinario al usuario. No ignorar ni sobrescribir conflictos, no cambiar `project.godot` directamente para ejecutar una escena. Mantener estado activo visible en consultas, inventario y preflight de escritura; los notices deduplicados son aviso, no autoridad ni sustituto de estado vivo.
+
 ## Rutas canónicas
 
 - **Checkout `main`, BridgeCodeRoot y ProjectRoot:** `D:\Dev\bridge-mcp`. Revalida el checkout, la versión y el runtime antes de cambiar rutas o procesos. Los PID, boot IDs, release y estado mutable del árbol viven en `.mssr/PROJECT_STATE.md` y deben confirmarse en vivo.

@@ -60,6 +60,13 @@ function localIp(address: string): boolean {
   }
   return !globalIpv6.check(address, "ipv6") || blockedIpv6.check(address, "ipv6");
 }
+// Exact first-party endpoints observed in host-authorized ChatGPT file transfers.
+// A nonempty deployment override still replaces, rather than expands, these defaults.
+export function assetFileDownloadHosts(configured = process.env.BRIDGE_ASSET_FILE_HOSTS): string[] {
+  return (configured || "files.oaiusercontent.com,sdmntprbrazilsouth.oaiusercontent.com")
+    .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+}
+
 type CheckedUrl = { url: URL; addresses: LookupAddress[] };
 async function checkUrl(raw: string): Promise<CheckedUrl> {
   const url = new URL(raw);
@@ -72,7 +79,7 @@ async function checkUrl(raw: string): Promise<CheckedUrl> {
     throw new Error("[unsafe-url] Only HTTPS standard-port file download URLs are allowed");
   const host = url.hostname.replace(/\.$/, "").toLowerCase();
   if (host === "localhost" || isIP(host)) throw new Error("[unsafe-url] IP literal / localhost refused");
-  const names = (process.env.BRIDGE_ASSET_FILE_HOSTS || "files.oaiusercontent.com").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+  const names = assetFileDownloadHosts();
   if (!names.some(n => host === n || (n.startsWith("*.") && host.endsWith(n.slice(1)))))
     throw new Error(`[unsafe-url] Download hostname not allowlisted: ${host.slice(0, 253)}; verify provider origin before configuring BRIDGE_ASSET_FILE_HOSTS`);
   const addresses = await dnsLookup(host, { all: true, verbatim: true });

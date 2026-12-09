@@ -1,7 +1,8 @@
 # Bridge project state
 
 ## Current local release (2026-11-25)
-**Source and live runtime: 0.6.206.** Qualified source commit `49e733f9c9b891228b21048efe993ed4d6ff1605` published on main/origin/main; 83/83 uninterrupted regressions, 227 tools, 13 resources. Guarded HTTP activation ACK `7da5e4b7-397b-4127-abcc-cfd695184ce1`, boot `d3eab736-5669-4c22-8a2d-d3bbb3658c6b` PID19408, tunnel PID14788 unchanged, both ready. Direct connector227/227. Only compiled config version replaced; 154 other compiled files identical, resource/descriptor parity except expected version default; old config backup, stdio fallback preserved. Activation receipt SHA61308b9ff1877e0bbe6f5337fdb156c3059cbeb336257abd49bc096a8bfd8dcc; one-shot task removed. [Handoff](../docs/HANDOFF-BRIDGE-CONSOLIDATION-20261202.md), [release notes](../changelogs/0.6.206.md). Trace `mssr-20261203014758-3479ad0b-e2f`.
+Local integration candidate 2026-12-09: 0.6.209; isolated check/build + 14 focused suites passed; 264-tool catalog regenerated. Context health WATCH (48 active, 0 REVIEW). Full suite and activation pending. Live HTTP observed ready PID12344, boot e2ea085a-418e-4a13-a0f4-f917ea3e60c1; no restart/push. See changelogs/0.6.209.md.
+**Local runtime/source 0.6.209 (2026-12-04 local), scoped G-Code Workspace V3 — G01 MVP accepted.** HTTP boot `cadda073-972b-46b1-bf3d-4c894e6ba43a` PID28492, 228 tools/16 resources, tunnel14788 unchanged, both ready at activation. ACK `0981a768-9892-4175-bfa4-9f76a7f2401a`, receipt SHA `b64da64203fa973833d2d8385a6e868a84b5f6dbf3a2c7bc84d88409e319b09a`. Five compiled files scoped,157 unchanged; all prior 15 resource bytes exact. Bambu provider 115 tools, source current. Connector refreshed; native V3 open returned real enriched snapshot and user accepted initial visual appearance. Full native interaction coverage and physical validation not claimed. [Roadmap](../docs/GCODE-WORKSPACE-ROADMAP.md): next G02 ordered motion/replay and reproducible capture, then G03/G04. [Handoff](../docs/HANDOFF-GCODE-WORKSPACE-G01-20261203.md), [release notes](../changelogs/0.6.209.md). Last formally published baseline 0.6.206; 0.6.207–209 local only. No restart or printer action for documentation closure. Trace `mssr-20261204041255-0e57c3e5-339`.
 
 ## Previous local release and recovery (2026-11-14)
 **Source:** Bridge 0.6.192 is published at `origin/main` commit `fe2666f5963e805c863a01378ef2d036b34c0522`. It adds a one-time migration refresh for legacy Project Health snapshots missing `referenceCandidates`.
@@ -104,16 +105,16 @@ B9.1 app1.8.1 active. Original analytical 360 poses/4.42M samples zero depth err
 Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); selectable evidence: `bridge-app-runtime-retention-load`.
 
 ## App Runtime D6.1 — 2026-12-02
-Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); selectable evidence: `bridge-app-runtime-component-authoring`.
+Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); archived checkpoint: [bridge-app-runtime-component-authoring](../docs/history/mssr-checkpoints/bridge-app-runtime-component-authoring.md).
 
 ## App Runtime D6.2 — 2026-12-02
-Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); selectable evidence: `bridge-app-runtime-typed-forms`.
+Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); archived checkpoint: [bridge-app-runtime-typed-forms](../docs/history/mssr-checkpoints/bridge-app-runtime-typed-forms.md).
 
 ## App Runtime D6.3 — 2026-12-02
 Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); selectable evidence: `bridge-app-runtime-form-integration`.
 
 ## App Runtime D6.4 — 2026-12-02
-Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); selectable evidence: `bridge-app-runtime-dynamic-form-registry`.
+Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); archived checkpoint: [bridge-app-runtime-dynamic-form-registry](../docs/history/mssr-checkpoints/bridge-app-runtime-dynamic-form-registry.md).
 
 ## App Runtime D6.5 — 2026-12-02
 Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); selectable evidence: `bridge-app-runtime-dynamic-form-deployment`.
@@ -123,3 +124,20 @@ Historical milestone; superseded by the stable baseline below. Exact original in
 
 ## Bridge Git consolidation checkpoint — 2026-12-02
 **0.6.206 published, activated and verified.** Qualified source `49e733f9c9b891228b21048efe993ed4d6ff1605`, 373 paths, full83/83 regressions, 227 tools/13 resources. Duplicate audit worktree retired with archive; only canonical worktree remains. Guarded HTTP activation ACK `7da5e4b7-397b-4127-abcc-cfd695184ce1`, new boot `d3eab736-5669-4c22-8a2d-d3bbb3658c6b`, both ready, same tunnel, connector227/227. Rollback preserved, no new feature work; native domain submission/save QA deferred on demand. [Handoff](../docs/HANDOFF-BRIDGE-CONSOLIDATION-20261202.md); indexed `bridge-consolidation-checkpoint-20261202`. Trace `mssr-20261203014758-3479ad0b-e2f`.
+
+## QuietDesk capture-view candidate — 2026-12-05
+See `docs/HANDOFF-QUIETDESK-CAPTURE-VIEW-20261205.md`; archived checkpoint [bridge-quietdesk-auto-capture-candidate-20261205](../docs/history/mssr-checkpoints/bridge-quietdesk-auto-capture-candidate-20261205.md). Compile, focal tests and actual candidate capture+attach+release passed. Active dist still lacks `quietdesk_capture_view`; prior explicit release and cooperative tools remain active. Activation/release gates pending. No restart, commit or publication in this documentation checkpoint.
+
+
+### QuietDesk scoped local runtime update (2026-12-05)
+Current local 0.6.209 HTTP boot a7911140-63e9-4a56-bc4f-5bf61593466f PID24360 at verification, 231 tools. `quietdesk_capture_view` live direct/delegated 2/2 actual fixture, exact PNG integrity and automatic deletion verified, both readiness endpoints HTTP200. Dedicated connector cache not refreshed; exact fallback available. See docs/HANDOFF-QUIETDESK-CAPTURE-VIEW-LIVE-20261205.md; prior release version unchanged.
+
+
+### Headless QA scoped local activation
+Current live Bridge0.6.209 HTTP boot 50db6fd9-5dbe-46d9-a6b0-08da31efef9f PID5016, 232 tools. quietdesk_headless_qa active, isolated MCP4/4, actual web delegate4/4 and21 actions, zero runner temp/processes; LAN PID10824 listener8765 preserved. See docs/HANDOFF-QUIETDESK-HEADLESS-LIVE-20261205.md. Direct connector exposure and formal release pending.
+
+## ContentNotes STAB02 candidate
+STAB02 LIVE scoped activation verified 2026-12-06, Bridge 0.6.209 PID 17712 boot e928fd30-2436-4876-ab3c-881dc91a7189, restart-http ack 5d86a532-e404-489e-a797-b201626d0959, tunnel ready. 237 candidate/runtime catalog tools, five new read-only ContentNotes schemas verified live and actual delegated summary r27 18/15 write false. Dual-era isolated HTTP 4/4, manifest verified all 163 active dist files (161 unchanged); rollback .runtime/contentnotes-stab02-scoped/rollback. Canonical source four registry insertions + adapter/test, TOOLS generated; no formal Git publication/version bump or complete release suite. Preserve other dirty work. See docs/HANDOFF-CONTENTNOTES-STAB02-20261206.md.
+
+## QuietDesk on-demand recovery active - 2026-12-06
+Verified scoped active Bridge 0.6.209 boot ad0b86d1-ede2-4598-9659-4cf38d0dcda1 PID32496, watchdog HTTP ACK 8f424500-744a-4d73-81d7-04af50d72b37. Cold actual connector status from zero listeners started daemon PID2804, live HTTP 8/8 concurrent requests one listener, capture direct/delegate2/2 hash verified zero owned PNG. Isolated 14/14 and headless receipt19/19 + three compatibility groups. 162 unchanged dist files, one modified two new, verified rollback; live tool count237, QuietDesk12. No formal release, full verify:all or 10min real idle soak. See `docs/HANDOFF-QUIETDESK-ON-DEMAND-20261206.md` and live receipt.

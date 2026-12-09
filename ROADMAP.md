@@ -2,6 +2,10 @@
 
 Local MCP bridge for MauroPrime. The goal is to let ChatGPT operate MauroPrime through a controlled OpenAI Secure MCP Tunnel with explicit diagnostics, safe restart flow, Git workflow, metrics, and code intelligence.
 
+## Active G-Code Workspace roadmap
+
+See [G-Code Workspace roadmap](docs/GCODE-WORKSPACE-ROADMAP.md) for the accepted G01 MVP and prioritized G02–G08 work. Current release authority is `.mssr/PROJECT_STATE.md`; the historical status below is retained as a development checkpoint, not live runtime state.
+
 ## Current status
 
 Current live release: `0.6.108` at `D:\Dev\bridge-mcp`; Situation Model C2f-B Architecture Impact host observation is live on packaged `@mauroprime/mssr` `0.2.34`, while Operational Notice Plane Gate E5 remains closed from the prior release.

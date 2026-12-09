@@ -38,6 +38,10 @@ for (const expected of [
   'Reference-only mode forbids opening, focusing, capturing, mutating, or saving',
   'Human-or-external scene activity was observed',
 ]) assert(tools.includes(expected), `missing Blender session guard: ${expected}`);
+assert(tools.includes('const DEFAULT_BLENDER_PORT = STANDALONE_BLENDER_MCP_PORT;'));
+assert(tools.includes('const STANDALONE_BLENDER_MCP_PORT = 9878;'));
+assert(tools.includes('"mauro_blender_mcp"'));
+assert(tools.includes('MAURO_BLENDER_MCP_PORT: String(port)'));
 assert(tools.includes('Blender exited with code 0 but the Python script reported a traceback'), 'blender_batch_script must fail closed on Python traceback even when Blender exits 0');
 assert(tools.includes('[script-runtime-error]'), 'Blender batch-script runtime errors must expose a stable audit category');
 

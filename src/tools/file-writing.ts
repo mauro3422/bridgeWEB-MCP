@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { BridgeToolModule } from "./types.js";
 import { DEFAULT_EDIT_FILE_MAX_BYTES, readTextSnapshot, sha256Text, writeTextAndVerify, type TextFileSnapshot } from "./shared/text-files.js";
 import { applyLineEdit } from "./shared/line-edits.js";
+import { assertGodotSceneDiskWriteAllowed } from "./godot-tools.js";
+import { resolveToolPathAsync } from "./shared/path.js";
 
 type NearbyLine = { line: number; text: string };
 
@@ -170,12 +172,14 @@ export const fileWritingToolModule: BridgeToolModule = {
   handlers: {
     write_text_file: async (args) => {
       const parsed = z.object({ path: z.string(), content: z.string(), append: z.boolean().default(false) }).parse(args);
+      await assertGodotSceneDiskWriteAllowed(await resolveToolPathAsync(parsed.path, { access: "write" }));
       return await writeTextAndVerify(parsed.path, parsed.content, parsed.append);
     },
     apply_patch: async (args) => {
       const parsed = z.object({
         path: z.string(), oldText: z.string(), newText: z.string(), expectedReplacements: z.number().int().positive().default(1),
       }).parse(args);
+      await assertGodotSceneDiskWriteAllowed(await resolveToolPathAsync(parsed.path, { access: "write" }));
       return await exactStringPatch(parsed.path, parsed.oldText, parsed.newText, parsed.expectedReplacements);
     },
     edit_lines: async (args) => {
@@ -187,6 +191,7 @@ export const fileWritingToolModule: BridgeToolModule = {
         mode: z.enum(["replace", "insert_before", "insert_after", "delete"]).optional(),
         previewContext: z.number().int().min(0).max(10).default(2),
       }).parse(args);
+      await assertGodotSceneDiskWriteAllowed(await resolveToolPathAsync(parsed.path, { access: "write" }));
       return await editLines(parsed.path, parsed.startLine, parsed.endLine, parsed.newContent, parsed.mode, parsed.previewContext);
     },
   },
