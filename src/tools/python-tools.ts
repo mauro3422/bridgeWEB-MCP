@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { bridgeCodeAsset } from "./shared/code-assets.js";
 import { z } from "zod";
 import { collectProjectTextFiles, type ScannedTextFile } from "./shared/project-scan.js";
 import { readTextSnapshot } from "./shared/text-files.js";
@@ -304,7 +305,7 @@ async function getPythonFiles(root: string, filePattern: string, includeTests: b
 }
 
 async function runPythonAstHelper(root: string, filePattern: string, includeTests: boolean, maxFiles: number) {
-  const helperPath = path.join(process.cwd(), "src", "tools", "shared", "python_ast_helper.py");
+  const helperPath = bridgeCodeAsset("src", "tools", "shared", "python_ast_helper.py");
   const outputDir = path.join(process.cwd(), "data", "cache", "python-ast-helper");
   await fs.mkdir(outputDir, { recursive: true });
   const outputPath = path.join(outputDir, `ast-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);

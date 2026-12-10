@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { bridgeCodeAsset } from "./shared/code-assets.js";
 import { z } from "zod";
 import type { BridgeToolModule } from "./types.js";
 import { resolveToolPath, runProcess } from "./shared/process.js";
@@ -264,7 +265,7 @@ async function prepareChatPreview(args: {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  const scriptPath = path.resolve(process.cwd(), "integrations", "images", "prepare_chat_preview.py");
+  const scriptPath = bridgeCodeAsset("integrations", "images", "prepare_chat_preview.py");
   await ensureImageFile(scriptPath, "Chat preview preparation script");
   const configPath = path.join(path.dirname(outputPath), `.chat-preview-${crypto.randomUUID()}.json`);
   const sourceSnapshotPath = path.join(path.dirname(outputPath), `.chat-preview-source-${crypto.randomUUID()}.bin`);
@@ -630,7 +631,7 @@ async function prepareCharacterViews(args: {
   );
   if (path.extname(manifestPath).toLowerCase() !== ".json") throw new Error("manifestPath must use the .json extension");
 
-  const scriptPath = path.resolve(process.cwd(), "integrations", "images", "prepare_character_views.py");
+  const scriptPath = bridgeCodeAsset("integrations", "images", "prepare_character_views.py");
   await ensureImageFile(scriptPath, "Character image preparation script");
   const configPath = path.join(outputDir, `.prepare-${crypto.randomUUID()}.json`);
   const config = {
@@ -752,7 +753,7 @@ async function prepareReferencePack(args: {
   );
   if (path.extname(manifestPath).toLowerCase() !== ".json") throw new Error("manifestPath must use the .json extension");
 
-  const scriptPath = path.resolve(process.cwd(), "integrations", "images", "prepare_reference_pack.py");
+  const scriptPath = bridgeCodeAsset("integrations", "images", "prepare_reference_pack.py");
   await ensureImageFile(scriptPath, "Reference-pack preparation script");
   const configPath = path.join(outputDir, `.prepare-reference-pack-${crypto.randomUUID()}.json`);
   const config = {

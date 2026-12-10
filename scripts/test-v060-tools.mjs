@@ -325,7 +325,23 @@ try {
     assert.equal(tool?.metadata?.mssrLifecycle?.effect, effect, name);
     expectedNeutral.push(name);
   }
-  if (registry.riskSummary.neutral.length !== expectedNeutral.length || expectedNeutral.some((name) => !registry.riskSummary.neutral.includes(name))) throw new Error(`unexpected neutral tools: ${registry.riskSummary.neutral.join(', ')}`);
+  // Owner-reviewed non-destructive candidate/receipt operations; existing
+  // provider-specific suites independently verify schemas and guarded dispatch.
+  const reviewedProviderNeutral = [
+    'blender_rig_retarget_plan','blender_animation_retarget_candidate','blender_animation_package_export',
+    'blender_mesh_profile_loft_candidate','blender_mesh_adaptive_bevel_candidate','blender_mesh_multi_recess_candidate',
+    'blender_mesh_fit_candidate','blender_mesh_retriangulate_candidate','blender_mesh_candidate_search',
+    'blender_mesh_region_rebuild_candidate','blender_mesh_interface_fit_candidate','blender_mesh_surface_transition',
+    'blender_mesh_multiview_compare','blender_mesh_uv_regional_unwrap','blender_material_batch_candidate',
+    'quietdesk_capture_view','quietdesk_headless_qa','quietdesk_cooperative_qa','quietdesk_release_capture'
+  ];
+  for (const name of reviewedProviderNeutral) {
+    const tool = registry.tools.find(t => t.name === name);
+    assert.equal(tool?.annotations?.readOnlyHint, false, name);
+    assert.equal(tool?.annotations?.destructiveHint, false, name);
+    expectedNeutral.push(name);
+  }
+  assert.deepEqual([...registry.riskSummary.neutral].sort(), [...expectedNeutral].sort(), 'neutral tool contract changed');
   if (!registry.riskSummary.readOnly.includes('project_context_audit') || !registry.riskSummary.readOnly.includes('project_change_consistency')) throw new Error('project context audit/consistency tools must be classified as read-only Bridge tools');
   if (!registry.riskSummary.readOnly.includes('mssr_librarian_evidence_pack')) throw new Error('mssr_librarian_evidence_pack must be classified as read-only');
   for (const legacyBambuTool of ['bambu_project_inspect','bambu_project_diagnose','bambu_slice_headless_save','bambu_device_status','bambu_history_start']) {

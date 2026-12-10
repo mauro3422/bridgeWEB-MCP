@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
+import { bridgeCodeAsset } from "./shared/code-assets.js";
 import { z } from "zod";
 import type { BridgeToolModule } from "./types.js";
 import { resolveToolPath, runProcess } from "./shared/process.js";
@@ -33,7 +34,7 @@ function blenderExecutable(): string {
 }
 
 function bridgeIntegrationPath(fileName: string): string {
-  return path.resolve(process.cwd(), "integrations", "blender", fileName);
+  return bridgeCodeAsset("integrations", "blender", fileName);
 }
 
 async function ensureFile(filePath: string, label: string): Promise<void> {
@@ -1892,7 +1893,7 @@ export const blenderToolModule: BridgeToolModule = {
         await sendBlenderCommand("get_viewport_capture_context", {}, { port: parsed.port }),
       );
 
-      const scriptPath = path.resolve(process.cwd(), "scripts", "blender-viewport-window-capture.ps1");
+      const scriptPath = bridgeCodeAsset("scripts", "blender-viewport-window-capture.ps1");
       await ensureFile(scriptPath, "Blender viewport window-capture script");
       const commandResult = await runProcess(
         "powershell.exe",

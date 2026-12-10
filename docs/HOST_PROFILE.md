@@ -21,7 +21,7 @@ The profile itself must be outside workspace and runtime. Save it as a local `*.
 }
 ```
 
-From the code directory, after install and build:
+For a private prebuilt bundle see [portable distribution](PORTABLE_DISTRIBUTION.md). From a source checkout, after install and build:
 
 ```powershell
 npm run start:portable -- C:\Work\bridge.bridge-profile.json http --check

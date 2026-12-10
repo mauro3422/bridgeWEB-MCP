@@ -31,6 +31,9 @@ import { getReleaseConsistencyReport, startReleaseConsistencyScheduler } from ".
 import { terminalList } from "./tools/process-tools.js";
 import { buildProjectSituationNoticeInputs, getProjectSituationReport, startProjectSituationScheduler } from "./project-situation.js";
 
+import { assertPortableDistributionLaunch } from "./portable-distribution.js";
+
+assertPortableDistributionLaunch();
 recordHttpStartupPhase("module-graph-ready");
 const config = getBridgeHttpConfig();
 const startedAt = new Date();

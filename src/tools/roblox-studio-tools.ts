@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { bridgeCodeAsset } from "./shared/code-assets.js";
 import { z } from "zod";
 import { callRobloxMcpTool, callRobloxMcpToolForStudio } from "../integrations/roblox-mcp-client.js";
 import { resolveToolPath, runProcess, summarizeCommand } from "./shared/process.js";
@@ -290,7 +291,7 @@ export const robloxStudioToolModule: BridgeToolModule = {
       }
 
       if (parsed.overwrite) await fs.rm(outputPath, { force: true });
-      const scriptPath = path.resolve(process.cwd(), "scripts", "roblox-studio-window-capture.ps1");
+      const scriptPath = bridgeCodeAsset("scripts", "roblox-studio-window-capture.ps1");
       const commandResult = await runProcess(
         "powershell.exe",
         [
@@ -394,7 +395,7 @@ export const robloxStudioToolModule: BridgeToolModule = {
       const placeName = path.basename(placePath);
       const studio = await ensureActiveEditStudio(placeName, stopPlay);
       const before = await snapshot(placePath);
-      const scriptPath = path.resolve(process.cwd(), "scripts", "roblox-studio-save.ps1");
+      const scriptPath = bridgeCodeAsset("scripts", "roblox-studio-save.ps1");
       const commandResult = await runProcess(
         "powershell.exe",
         ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath, "-PlacePath", placePath],

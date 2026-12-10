@@ -25,6 +25,10 @@ try{
   await fs.symlink(path.join(repo,"node_modules"),path.join(install,"node_modules"),process.platform==="win32"?"junction":"dir");
   await fs.copyFile(path.join(repo,"package.json"),path.join(install,"package.json"));
   await fs.copyFile(path.join(repo,"scripts","start-portable.mjs"),path.join(install,"scripts","start-portable.mjs"));
+  for(const rel of ["src/tools/shared/python_ast_helper.py","integrations/images/prepare_chat_preview.py","integrations/images/prepare_reference_pack.py","integrations/images/prepare_character_views.py"]){
+    await fs.mkdir(path.dirname(path.join(install,rel)),{recursive:true});
+    await fs.copyFile(path.join(repo,rel),path.join(install,rel));
+  }
   const launcher=path.join(install,"scripts","start-portable.mjs");
   const sock=createServer();
   await new Promise((r,j)=>{sock.once("error",j);sock.listen(0,"127.0.0.1",r)});
@@ -113,6 +117,28 @@ try{
   assert.equal(again.result?.idempotent,true,JSON.stringify(again).slice(0,1600));
   assert.equal(await fs.readFile(path.join(project,"AGENTS.md"),"utf8"),agents);
   ok("new project: read-only discovery, actual MSSR bootstrap, authorized AGENTS write and canonical initialization, readback and idempotence");
+  // The runtime directory is writable to the agent, but never the owner of
+  // executable helpers shipped with the code installation.
+  for(const rel of ["src/tools/shared/python_ast_helper.py","integrations/images/prepare_chat_preview.py"]){
+    await fs.mkdir(path.dirname(path.join(runtime,rel)),{recursive:true});
+    await fs.writeFile(path.join(runtime,rel),"raise RuntimeError('runtime shadow helper must not run')\n");
+  }
+  const py=path.join(project,"demo.py");
+  await fs.writeFile(py,"def leaf():\n    return 42\n\ndef caller():\n    return leaf()\n");
+  const graph=await tool("python_call_graph",{projectRoot:project});
+  assert.equal(graph.nodeCount,2,JSON.stringify(graph).slice(0,1200));
+  assert.ok(graph.internalEdgeCount>=1);
+  const png=path.join(project,"fixture.png"),jpg=path.join(project,"preview.jpg");
+  const make=spawnSync("python",["-c","from PIL import Image; import sys; Image.new('RGB',(320,320),(20,80,120)).save(sys.argv[1])",png],{encoding:"utf8",windowsHide:true});
+  assert.equal(make.status,0,make.stderr);
+  const preview=await client.callTool({name:"bridge_tool_action",arguments:{toolName:"image_chat_preview_prepare",confirmToolName:"image_chat_preview_prepare",traceId,projectRoot:project,arguments:{inputPath:png,outputPath:jpg,maxWidth:256,maxHeight:256,maxBytes:32768}}});
+  assert.notEqual(preview.isError,true,JSON.stringify(preview).slice(0,1200));
+  const jpeg=await fs.readFile(jpg);
+  assert.equal(jpeg.subarray(0,2).toString("hex"),"ffd8");
+  assert.ok(jpeg.length<=32768);
+  const deniedCode=await client.callTool({name:"read_text_file",arguments:{path:path.join(install,"src/tools/shared/python_ast_helper.py")}});
+  assert.match(JSON.stringify(deniedCode),/Path is outside bridge-mcp allowed roots/);
+  ok("real Python AST and JPEG preview resolve trusted code helpers; writable runtime shadows ignored and code read denied");
   const existing=path.join(workspace,"existing-project");
   await fs.mkdir(path.join(existing,".mssr"),{recursive:true});
   await fs.writeFile(path.join(existing,"AGENTS.md"),"# Original instructions");

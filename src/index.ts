@@ -4,7 +4,10 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createBridgeServer, SERVER_NAME } from "./bridge-server.js";
 import { closeRobloxMcpConnection } from "./integrations/roblox-mcp-client.js";
 
+import { assertPortableDistributionLaunch } from "./portable-distribution.js";
+
 async function main() {
+  assertPortableDistributionLaunch();
   const server = createBridgeServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);

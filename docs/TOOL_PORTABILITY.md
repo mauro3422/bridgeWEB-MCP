@@ -82,12 +82,12 @@ The canonical per-tool inventory is [src/tool-portability.ts](../src/tool-portab
 ## Hidden dependencies and retained boundaries
 
 - Portable registration removes both tool schema and handler for unselected providers. Generic query/action wrappers use only that active registry. No provider discovery, direct invocation, or wrapper escape for disabled tools. This does not constrain arbitrary user-authorized terminal commands.
-- MSSR skips Roblox skill discovery, awareness and explicit/automatic Roblox skill loading unless Roblox is explicitly selected (or full profile). Existing local skills remain optional; personal first-party skill wording and package naming require a separate MSSR-owner cleanup.
+- MSSR skips Roblox skill discovery, awareness and explicit/automatic Roblox skill loading unless Roblox is explicitly selected (or full profile). Existing local skills remain optional; the bundled first-party skills and private `@mssr/core` package were neutralized in 0.2.163.
 - Local Geometry Lab review, draft, snapshot and approval operations remain; topology/assembly preparation that invokes the separate Blender owner requires the Blender group. Local G-code viewing consumes an existing valid snapshot, not the printer provider.
 - Existing Godot scene/config write protection remains fail-closed; an existing Godot scene/config that needs editor-state proof cannot be modified through generic file writers without the required evidence. Do not bypass that guard with shell writes. A verified provider-free offline Godot editing workflow is future work.
 - Global workflow guides are not implicitly loaded in portable mode; a project-local guide is selected only if all declared recommended tools are enabled. The neutral quickstart and AGENTS template are the initial guide. Curated portable global guides are a later improvement.
 - Git remote setup requires an explicit user-authorized repoUrl in both profiles. No personal repository fallback.
-- Legacy MCP Apps URI/schema identifiers are retained for compatibility. Resource content, personal provider defaults in the full profile, packaging/privacy audit, and optional provider configuration remain further work.
+- Legacy MCP Apps URI/schema identifiers are retained for compatibility. Resource content and legacy full-profile defaults remain for compatibility. Seven groups are explicitly configurable; see the portable profile. The private distribution does not include personal runtime state or the original repository history.
 
 ## Verification
 
