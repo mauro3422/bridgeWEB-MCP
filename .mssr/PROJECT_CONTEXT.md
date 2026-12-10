@@ -8,20 +8,15 @@ Bridge owns host tools, filesystem/runtime integration, providers, observability
 HTTP watchdog separates `BridgeCodeRoot` (code, dist, release audits) from `ProjectRoot` (cwd, runtime/data); code root defaults to project root only when omitted. See indexed watchdog invariant.
 
 ## Canonical ownership
+- Bridge owns host tools, adapters, observation, persistence and delivery. Bambu owns tool behavior; Bridge reconnects only confirmed, allowlisted stdio. Remote Linux execution uses pinned-key SSH and configured node IDs, never arbitrary caller-supplied hosts or credentials.
+- MSSR owns routing, lifecycle, semantic policy and first-party skills (`@mssr/core`). Operator-owned custom skills remain separate. Maintainer checkout locations are not portable settings.
+- `.mssr/` alone owns project control: manifest, indexed `knowledge/`, ephemeral `runtime/`. `.bridge/` holds Bridge-specific data, not MSSR authority. Legacy cleanup requires explicit initialization. Release history: `changelogs/`.
+- Cross-project skill-maintenance projections are review-only. Human correction counts are cumulative per trace; missing/legacy unmarked evidence remains unknown, with separate coverage. Bridge owns compact bootstrap presentation, opt-in diagnostics and cumulative base-payload measurement. See indexed contracts.
+- MSSR cross-repo advice is not authorization; Bridge enforces scoped [pre-write checks](knowledge/operations/bridge-cross-repo-write-preflight.md).
+- Stateful MCP sessions scope binary resource links; stateless modern HTTP uses immediate embedded attachments, rejecting deferred link-only reads ([transport](../docs/MCP_BINARY_AND_IMAGE_TRANSPORT.md)).
+- Dashboard/Human Cockpit are read-only projections; analytics stay off the MCP loop, caches accelerate only, current work is distinct from history. See indexed cockpit/resume modules.
+- MSSR owns Librarian/Jev semantics; Bridge provides bounded reads, evidence and advisory plans, never applying those plans to project truth.
 
-- Bridge source, tools and adapters belong to this repository.
-- Bambu owns tool behavior; Bridge owns confirmed, allowlisted stdio reconnect.
-- Remote Linux execution is Bridge-owned through pinned-key SSH and configured node ids; callers cannot supply arbitrary hosts or credentials.
-- Portable MSSR contract: `D:\Dev\mssr`.
-- MSSR first-party skills ship from the versioned `@mssr/core` package; Mauro's non-reserved custom reusable skills remain owned by `D:\Dev\mauroprime-skills` and are discovered through their runtime junctions.
-- Cross-project skill-maintenance projections are review-only evidence under `.mssr/runtime`; MSSR owns their semantics and the indexed `bridge-skill-maintenance-projection` module owns Bridge transport details.
-- `.mssr/` is the sole MSSR project-control home: `project-context.json` is its manifest, `knowledge/` stores indexed modules, and `runtime/` stores ephemeral receipts/cache. `.bridge/` is never MSSR authority; legacy MSSR artifacts are removed only during explicit initialization, while Bridge-specific `.bridge` data keeps its owner.
-- Versioned release history lives under `changelogs/`; the root `CHANGELOG.md` is a compatibility entry point.
-- Packaged MSSR owns routing, lifecycle and semantic policies; Bridge owns host integration, observation, persistence and delivery. Human correction counts are cumulative per trace; omitted evidence and unmarked historical zero remain unknown, with coverage reported separately. Bootstrap presentation is Bridge-owned: compact JSON, opt-in diagnostics, and measured cumulative base-payload cost separate from last-page state. Detailed boundaries stay in indexed `.mssr/knowledge/` modules.
-- Cross-repository ownership decisions from MSSR are advisory; Bridge's scoped host pre-write checks and current coverage boundary are indexed in [cross-repo write preflight](knowledge/operations/bridge-cross-repo-write-preflight.md).
-- Binary MCP resource links are scoped to stateful server sessions. The unauthenticated modern endpoint is stateless, so it returns immediate embedded attachments and rejects deferred link-only reads; see [MCP binary and image transport](../docs/MCP_BINARY_AND_IMAGE_TRANSPORT.md).
-- Dashboard/Human Cockpit are read-only projections; keep analytics off the MCP loop, caches acceleration-only, and current work separate from observed/history. See indexed cockpit and resume-inventory modules.
-- MSSR owns Librarian/Jev semantics; Bridge provides bounded source reads, evidence packs and advisory plans. Jev metadata stays advisory, and Bridge does not apply plans to project truth.
 ## Project knowledge governance
 
 Project memory is explicit and reviewed. Portable MSSR may combine trace stage with privacy-safe host metadata—changed-path categories, material-write counts, package/runtime adoption, routing/skill-structure changes, Context Plane freshness and user corrections—to produce `NONE`/`WATCH`/`REVIEW`/`REQUIRED` owner advisories. `WATCH` stays low-noise evidence; `REVIEW`/`REQUIRED` activates the maintenance pass and only the relevant authority/recipe. Audit, telemetry and learning digests never invent or silently rewrite `AGENTS.md`, `.mssr/PROJECT_CONTEXT.md`, `.mssr/PROJECT_MEMORY.md`, `.mssr/PROJECT_STATE.md`, routing semantics, skills or references. A release changelog declares whether each PROJECT_* authority was `updated`, `reviewed-none`, or remains `pending`.
