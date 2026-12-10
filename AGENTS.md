@@ -2,6 +2,8 @@
 
 Guía de trabajo para agentes que operen este repo.
 
+**Otra instalación:** usar [Clone and run](docs/CLONE_AND_RUN.md), [Host profile](docs/HOST_PROFILE.md) y [Agent quickstart](docs/AGENT_QUICKSTART.md). Las rutas, nombres de host y perfiles operativos del mantenedor descritos abajo no son valores que otro usuario deba copiar. La autoridad de ejecución es el perfil local de su operador; preservar las restricciones de seguridad y las instrucciones de su propio proyecto.
+
 ## Proyecto
 
 `bridge-mcp` es un MCP local propio para operar MauroPrime desde ChatGPT mediante OpenAI Secure MCP Tunnel.

@@ -2,7 +2,7 @@
 
 The canonical Bridge release history now lives under [`changelogs/`](changelogs/INDEX.md).
 
-- Current local source candidate: [0.6.215](changelogs/0.6.215.md) (private portable installation; runtime activation pending)
+- Current local source candidate: [0.6.216](changelogs/0.6.216.md) (concurrent project attribution; runtime activation pending)
 - Version index: [changelogs/INDEX.md](changelogs/INDEX.md)
 - Historical monolithic archive: [changelogs/LEGACY.md](changelogs/LEGACY.md)
 

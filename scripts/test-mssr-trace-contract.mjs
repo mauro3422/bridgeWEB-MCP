@@ -462,6 +462,12 @@ try {
     new Set(['web-concurrent-support-a', 'web-concurrent-support-b']),
     'Concurrent Web tasks must preserve primary projects while exposing their auxiliary repositories.',
   );
+  for (const suffix of ['a', 'b']) {
+    assert.ok(concurrentProfiles.some(profile =>
+      profile.project === 'web-concurrent-primary-' + suffix
+      && profile.related_project === 'web-concurrent-support-' + suffix),
+    'Each primary project must retain its own auxiliary destination.');
+  }
 
   traceContext.resetSharedMssrTraceRegistryForTests();
   const restartSchemas = [

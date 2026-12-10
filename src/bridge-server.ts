@@ -870,9 +870,16 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
     const traceMetricProject = traceSnapshot.project && traceSnapshot.project !== "unknown"
       ? traceSnapshot.project
       : undefined;
-    const metricProject = startsNewRoute
+    const executionProject = startsNewRoute
       ? project ?? traceMetricProject
       : traceMetricProject ?? project;
+    // Unrouted auxiliary calls retain their session's primary project in
+    // telemetry, without changing the actual execution/authorization owner.
+    const sessionPrimary = !traceSnapshot.traceId && !explicitControlTraceId
+      && !routeOwnerProject && !startsNewRoute && !workflowOwnerChanged && hostProfile.sessionKey
+      ? sessionProjects.get(hostProfile.sessionKey)
+      : undefined;
+    const metricProject = sessionPrimary ?? executionProject;
     const taskKey = resolveMetricTaskKey({
       startsNewRoute,
       traceId: traceSnapshot.traceId,
@@ -916,7 +923,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
       ? evaluateBridgeMssrLifecyclePreflight({
           tool: effectiveToolSchema,
           trace: traceSnapshot,
-          projectScoped: Boolean(metricProject && metricProject !== "unknown" && metricProject !== "multi-project"),
+          projectScoped: Boolean(executionProject && executionProject !== "unknown" && executionProject !== "multi-project"),
         })
       : null;
 
@@ -927,7 +934,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
       profiledArgs.cwd,
     ].find((value): value is string => typeof value === "string" && path.isAbsolute(value));
     const lifecycleOwner = [
-      metric.project,
+      executionProject,
       project,
       observedProject,
       lifecycleProjectRoot ? path.basename(path.resolve(lifecycleProjectRoot)) : undefined,
@@ -983,7 +990,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
           compactContextEnvelopeTools.has(name) ? 1_500 : 4_000,
           {
             traceId: metric.traceId,
-            project: metric.project && metric.project !== "unknown" ? metric.project : undefined,
+            project: executionProject && executionProject !== "unknown" ? executionProject : undefined,
             workflowKey: metric.workflowKey && metric.workflowKey !== "unknown" && metric.workflowKey !== "unscoped"
               ? metric.workflowKey
               : undefined,
@@ -1107,7 +1114,7 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
         const relatedTraceState = transaction?.relatedTraceId
           ? readPersistedMssrTraceState(transaction.relatedTraceId)
           : null;
-        const actualTargetProject = currentTraceState?.project ?? traceSnapshot.project ?? metric.project;
+        const actualTargetProject = currentTraceState?.project ?? traceSnapshot.project ?? executionProject;
         const normalizeProjectId = (value: string | undefined) => value?.trim().toLocaleLowerCase("en-US");
         const targetRoot = inheritedProjectRoot ?? lifecycleProjectRoot;
         const resolvedTargetRoot = targetRoot ? path.resolve(targetRoot) : undefined;

@@ -3,6 +3,7 @@
 Versioned release notes are the canonical change-history surface for MSSR debugging, maintenance, and persistence checks.
 
 ## Current releases
+- [0.6.216](0.6.216.md) - Concurrent project attribution and source checkout onboarding (source candidate).
 - [0.6.215](0.6.215.md) - Private portable installer and code-root helper fix (source candidate).
 - [0.6.214](0.6.214.md) - Neutral MSSR core package adoption (source candidate).
 - [0.6.213](0.6.213.md) - First-project onboarding through existing context tools (source candidate).
