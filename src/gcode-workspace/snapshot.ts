@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import {z} from "zod";
+import {getBridgeToolProfile} from "../tool-portability.js";
+import {resolveToolPath} from "../tools/shared/path.js";
 import {GCODE_WORKSPACE_URI,GCODE_WORKSPACE_HTML} from "./viewer.js";
 import {GCODE_WORKSPACE_URI as V1_URI,GCODE_WORKSPACE_HTML as V1_HTML} from "./viewer-v1.js";
 import {GCODE_WORKSPACE_URI as V2_URI,GCODE_WORKSPACE_HTML as V2_HTML} from "./viewer-v2.js";
@@ -13,7 +15,9 @@ const visual=z.object({filamentColors:z.array(z.string().regex(/^#[0-9a-fA-F]{6}
 const schema=z.object({schema:z.literal("gcode-workspace-v1"),name:z.string().min(1).max(300),sourceSha256:id,plate:z.number().int().min(1).max(50),heights:z.array(z.number().finite()).min(1).max(4000),segments:z.array(segment).min(1).max(50000),scope:z.object({minZ:z.number().finite().nullable(),maxZ:z.number().finite().nullable()}).strict(),visual:visual.optional(),semantics:z.literal("extrusion centerlines; parsed extrusion Z; no travel or line-index guarantee")}).strict();
 const maxBytes=4*1024*1024;
 // The Bambu provider owns this immutable QA store. No caller-supplied path.
-const root=()=>path.resolve("D:/Dev/bambu-studio-mcp/qa/gcode-workspace/snapshots");
+const root=()=>getBridgeToolProfile()==="portable"
+ ? resolveToolPath(process.env.BRIDGE_GCODE_SNAPSHOT_ROOT||path.join(process.cwd(),"data","gcode-snapshots"),{access:"read"})
+ : path.resolve(process.env.BRIDGE_GCODE_SNAPSHOT_ROOT||"D:/Dev/bambu-studio-mcp/qa/gcode-workspace/snapshots");
 export async function openGcodeSnapshot(snapshotId:string){
  const sha=id.parse(snapshotId),dir=root(),file=path.join(dir,sha+".json");
  // No arbitrary path; reject symlinks and directory indirection, check raw content SHA.

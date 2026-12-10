@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { getBridgeToolProfile } from "./tool-portability.js";
 import { auditMssrProjectContextHealth, discoverMssrWorkspaceRepositories } from "@mauroprime/mssr";
 import { collectBridgeDocumentFreshness } from "./document-freshness-host.js";
 
@@ -73,7 +74,7 @@ function defaultWorkspaceRoot(): string {
   return path.resolve(
     process.env.BRIDGE_MCP_PROJECT_HEALTH_ROOT
       || process.env.MSSR_WORKSPACE_ROOT
-      || path.dirname(process.cwd()),
+      || (getBridgeToolProfile() === "portable" ? process.cwd() : path.dirname(process.cwd())),
   );
 }
 

@@ -11,6 +11,8 @@ Bridge MCP has a single codebase with two startup profiles selected by the host,
 
 The portable profile does **not** require a source checkout of any other MCP for ordinary Bridge operations. MSSR remains a required bundled package (0.2.162); it is not a remotely connected MCP. Git, Python, Windows operations, client file transfer and MCP Apps still require their respective host programs/platform/client features. The profile is not a security sandbox: ordinary tool authorization, path policy, approval, and operating-system security continue to apply.
 
+For a new independent host, prefer the [portable host profile launcher](HOST_PROFILE.md) over manually inherited environment settings.
+
 ## Startup example (Windows PowerShell)
 
 Run from the authorized Bridge installation directory after dependencies have been installed and the candidate built:

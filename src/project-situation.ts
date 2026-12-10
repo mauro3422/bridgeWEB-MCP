@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { getBridgeToolProfile } from "./tool-portability.js";
 import {
   buildMssrKnowledgeRevisionSituation,
   collectRepositoryContextMessages,
@@ -87,7 +88,7 @@ function defaultWorkspaceRoot(): string {
     process.env.BRIDGE_MCP_PROJECT_SITUATION_ROOT
       || process.env.BRIDGE_MCP_PROJECT_HEALTH_ROOT
       || process.env.MSSR_WORKSPACE_ROOT
-      || path.dirname(process.cwd()),
+      || (getBridgeToolProfile() === "portable" ? process.cwd() : path.dirname(process.cwd())),
   );
 }
 

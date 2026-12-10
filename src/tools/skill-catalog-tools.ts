@@ -1,5 +1,5 @@
 import { compactRouteContextPlane, compactRouteNearMatches } from "../compact-route-context.js";
-import { isToolEnabled } from "../tool-portability.js";
+import { isToolEnabled, getBridgeToolProfile } from "../tool-portability.js";
 import { createHash } from "node:crypto";
 import { watch, type Dirent, type FSWatcher } from "node:fs";
 import fs from "node:fs/promises";
@@ -639,7 +639,7 @@ function mssrConnectorPaths(traceId: string): Record<string, unknown> {
 }
 
 function codexHome(): string {
-  return path.resolve(process.env.CODEX_HOME?.trim() || path.join(os.homedir(), ".codex"));
+  return path.resolve(process.env.CODEX_HOME?.trim() || (getBridgeToolProfile() === "portable" ? path.join(process.cwd(), "data", "codex") : path.join(os.homedir(), ".codex")));
 }
 
 async function pathExists(target: string): Promise<boolean> {

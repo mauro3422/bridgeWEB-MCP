@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { getBridgeToolProfile } from "./tool-portability.js";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { Worker } from "node:worker_threads";
@@ -3411,7 +3412,7 @@ let skillMaintenanceIndexLastDurationMs: number | null = null;
 let lastSkillMaintenanceIndexRefresh: { ok: boolean; at: string; result?: JsonRecord; error?: string } | null = null;
 
 function defaultMssrWorkspaceRoot(): string {
-  return path.resolve(process.env.MSSR_WORKSPACE_ROOT || path.dirname(process.cwd()));
+  return path.resolve(process.env.MSSR_WORKSPACE_ROOT || (getBridgeToolProfile() === "portable" ? process.cwd() : path.dirname(process.cwd())));
 }
 
 export function refreshMssrSkillMaintenanceIndex(options: {
