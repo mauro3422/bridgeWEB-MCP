@@ -341,7 +341,7 @@ export const projectContextToolModule: BridgeToolModule = {
     },
     {
       name: "project_context_initialize",
-      description: "Explicitly initialize or normalize the canonical MSSR project-context contract for one repository or a recursively discovered workspace. Creates only bounded .mssr control skeletons when missing, separates .mssr/knowledge from .mssr/runtime, and can remove only the bounded set of known old MSSR-owned .bridge artifacts. Durable legacy data is never erased when no canonical counterpart exists; such cleanup blocks for review. Unrelated Bridge-specific .bridge content is never touched.",
+      description: "Explicitly initialize or normalize the canonical MSSR project-context contract for one repository or a recursively discovered workspace. For new project onboarding explicitly pass scope=project and cleanupLegacyArtifacts=false; inspect health first. Never infer permission to initialize an existing project. Creates only bounded .mssr control skeletons when missing, separates .mssr/knowledge from .mssr/runtime, and can remove only the bounded set of known old MSSR-owned .bridge artifacts. Durable legacy data is never erased when no canonical counterpart exists; such cleanup blocks for review. Unrelated Bridge-specific .bridge content is never touched.",
       inputSchema: {
         type: "object",
         properties: {

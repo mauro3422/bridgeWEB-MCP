@@ -9,6 +9,8 @@ This is a portable host-use guide, not a project's instructions, a permission gr
 - Resolve the authorized project root, inspect its directory and Git state, and read applicable AGENTS instructions. Do not assume the current working directory is the target.
 
 ## 2. Start or resume a project
+
+See [First project](FIRST_PROJECT.md) for the exact protocol flow and onboarding result fields. The `project_context_load.onboarding` response provides draft instructions and safe explicit initialization hints without writing files.
 - Existing project: call `project_context_load` with the exact projectRoot and task. It loads AGENTS and, when initialized, canonical MSSR context. If MSSR context is missing, use the available AGENTS instructions and report the missing manifest; do not fabricate history or silently initialize an existing project.
 - New project: agree on root, scope and stack; create only the authorized directory and files. Use [the minimal AGENTS template](templates/AGENTS.basic.md) as a starting point, adapting actual commands and constraints. Do not overwrite an existing AGENTS file. Git initialization is a separate decision.
 - For durable semantic context, explicitly initialize the authorized project with `project_context_initialize` (root, scope: "project", initializeMissing: true, cleanupLegacyArtifacts: false), then read back the manifest and load context. Keep PROJECT_CONTEXT for stable facts, PROJECT_MEMORY for durable decisions, PROJECT_STATE for progress. Register selectable modules through the existing MSSR contract.

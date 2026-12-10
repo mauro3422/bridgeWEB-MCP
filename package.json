@@ -1,6 +1,6 @@
 {
   "name": "bridge-mcp",
-  "version": "0.6.212",
+  "version": "0.6.213",
   "description": "Local MCP bridge for authorized host tools, project workflows and optional providers.",
   "type": "module",
   "bin": {

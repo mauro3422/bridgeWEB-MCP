@@ -832,9 +832,32 @@ export const workflowGuideToolModule: BridgeToolModule = {
         timing.measure("project.load", () => loadProjectContext(parsed, timing)),
         timing.measure("project.health", () => auditMssrProjectContextHealth(path.resolve(parsed.projectRoot))),
       ]);
+      const health = presentProjectContextHealth(parsed.projectRoot, projectContextHealth);
+      const agentsStatus = !parsed.includeAgents ? "not-requested" : context.documents.some(d => d.kind === "agents") ? "present" : "missing";
+      const manifestStatus = health.manifestStatus;
+      // Advisory only. Do not infer that a missing manifest means a new project or consent to initialize.
+      const onboarding = {
+        agentsStatus,
+        manifestStatus,
+        requiresReview: manifestStatus !== "valid" || agentsStatus === "missing",
+        instruction: "Confirm the authorized root and whether this is a new or existing project. Preserve existing files. For substantial work, load skill_bootstrap with structured intent before mutation; initialization is explicit, not automatic.",
+        ...(agentsStatus === "missing" ? {
+          agentsDraft: "# AGENTS.md\n\n## Purpose\n- Goal: [verified project goal]\n- Stack and entry points: [verified facts]\n\n## Working rules\n- Read before editing; preserve unrelated changes and secrets.\n- Use exact tool schemas and authorized roots.\n\n## Verification\n- Run [actual project checks]; report results and limitations.\n\n## Handoff\n- Record changed files, evidence and next step.\n",
+          agentsInstruction: "Adapt the draft to actual project facts. Create AGENTS.md only if authorized and absent; never overwrite AGENTS.md or AGENTS.override.md. Do not invent build commands.",
+        } : {}),
+        ...(manifestStatus === "missing" && parsed.includeProjectContext ? {
+          initialization: {
+            toolName: "project_context_initialize",
+            arguments: { root: context.projectRoot, scope: "project", initializeMissing: true, cleanupLegacyArtifacts: false },
+            instruction: "Only if the user wants durable MSSR context and approves initialization. Read health findings and inspect legacy artifacts first. The existing initializer may normalize canonical .mssr control files; it does not create project source or Git history. Verify health and reload context after initialization.",
+          },
+        } : {}),
+        ...(manifestStatus === "invalid" ? { repairInstruction: "Inspect project_context_health and the existing manifest. Preserve durable data; do not overwrite or initialize blindly." } : {}),
+      };
       return {
         ...context,
-        projectContextHealth: presentProjectContextHealth(parsed.projectRoot, projectContextHealth),
+        onboarding,
+        projectContextHealth: health,
         workflowKey: parsed.workflowKey ?? null,
         bridgeTiming: timing.finish(),
       };
