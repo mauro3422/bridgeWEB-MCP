@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const root = new URL("../", import.meta.url);
+const json = name => JSON.parse(readFileSync(new URL(name, root), "utf8"));
+const pkg = json("package.json");
+const lock = json("package-lock.json");
+const name = "@mauroprime/mssr";
+const spec = pkg.dependencies[name];
+assert.match(spec, /^file:vendor\/[^/\\]+\.tgz$/);
+assert.equal(lock.packages[""].dependencies[name], spec);
+const entry = lock.packages["node_modules/" + name];
+assert.equal(entry.resolved, spec);
+const relative = spec.slice(5);
+const expected = relative.slice("vendor/".length);
+const tarballs = readdirSync(new URL("vendor/", root)).filter(f => f.endsWith(".tgz")).sort();
+assert.deepEqual(tarballs, [expected], "retain only the currently pinned MSSR tarball");
+const bytes = readFileSync(new URL(relative, root));
+assert.equal("sha512-" + createHash("sha512").update(bytes).digest("base64"), entry.integrity);
+const suffix = expected.match(/\+sha\.([a-f0-9]{8})\.tgz$/);
+if (suffix) assert.ok(createHash("sha256").update(bytes).digest("hex").startsWith(suffix[1]));
+console.log("PASS: single pinned MSSR vendor package, lock integrity, and filename digest");

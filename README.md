@@ -1,6 +1,8 @@
 # bridge-mcp
 
-MCP local propio para conectar ChatGPT con MauroPrime mediante OpenAI Secure MCP Tunnel.
+MCP local para conectar un cliente MCP con un equipo autorizado, mediante OpenAI Secure MCP Tunnel o transporte stdio.
+
+**Primeros pasos para agentes:** [Agent quickstart](docs/AGENT_QUICKSTART.md) · [plantilla AGENTS.md](docs/templates/AGENTS.basic.md) · [catálogo de herramientas](TOOLS.md). La guía básica no presupone rutas, skills ni proveedores personales. La distribución portable todavía está en preparación.
 
 El objetivo es tener un puente local controlado por nosotros para operar filesystem, shell, Git, diagnosticos, reinicio seguro, metricas e inteligencia de codigo sin depender de un runner generico.
 
@@ -8,7 +10,7 @@ El objetivo es tener un puente local controlado por nosotros para operar filesys
 
 Visor interactivo MCP Apps de trayectorias G-code, con snapshots exportados por Bambu MCP y apertura mediante `gcode_workspace_open`. [Roadmap vigente](docs/GCODE-WORKSPACE-ROADMAP.md) y [handoff con evidencias](docs/HANDOFF-GCODE-WORKSPACE-G01-20261203.md). Para versiones y salud actuales consultar `.mssr/PROJECT_STATE.md` y los endpoints locales; las cifras del apartado siguiente son históricas.
 
-## Estado actual
+## Baseline histórico (no usar como estado actual)
 
 ```text
 bridge-mcp current source release v0.6.137

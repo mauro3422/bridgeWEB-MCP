@@ -2,6 +2,8 @@
 
 This document explains how `bridge-mcp` becomes usable from ChatGPT and what context the assistant receives.
 
+For a neutral onboarding workflow, see [Agent quickstart](docs/AGENT_QUICKSTART.md). Machine-specific examples in this document are historical, not setup defaults.
+
 ## Short version
 
 The assistant does not automatically see the whole machine, the whole repo, or all files.

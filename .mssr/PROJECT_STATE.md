@@ -141,3 +141,6 @@ STAB02 LIVE scoped activation verified 2026-12-06, Bridge 0.6.209 PID 17712 boot
 
 ## QuietDesk on-demand recovery active - 2026-12-06
 Verified scoped active Bridge 0.6.209 boot ad0b86d1-ede2-4598-9659-4cf38d0dcda1 PID32496, watchdog HTTP ACK 8f424500-744a-4d73-81d7-04af50d72b37. Cold actual connector status from zero listeners started daemon PID2804, live HTTP 8/8 concurrent requests one listener, capture direct/delegate2/2 hash verified zero owned PNG. Isolated 14/14 and headless receipt19/19 + three compatibility groups. 162 unchanged dist files, one modified two new, verified rollback; live tool count237, QuietDesk12. No formal release, full verify:all or 10min real idle soak. See `docs/HANDOFF-QUIETDESK-ON-DEMAND-20261206.md` and live receipt.
+
+## Portability preparation
+2026-12-09 P01: single pinned MSSR vendor, neutral quickstart, AGENTS template and regression gate. Focused checks passed; runtime unchanged. Details/next steps: [0.6.209 changelog](../changelogs/0.6.209.md).

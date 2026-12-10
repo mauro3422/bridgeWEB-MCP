@@ -20,7 +20,9 @@ Usar la tool mas especifica disponible antes que run_command.
 
 `run_command` es fallback, no primera opcion.
 
-## Contexto minimo para operar
+## Baseline histórico de una instalación (no usar como configuración)
+
+Para una sesión nueva, usar [Agent quickstart](docs/AGENT_QUICKSTART.md), resolver el root autorizado y consultar salud/catálogo en vivo. Las rutas y versiones siguientes son evidencia histórica de una instalación concreta.
 
 ```txt
 Checkout integrado para Git/release: D:\Dev\bridge-mcp-candidate-0.6.160-mssr-0.2.109 (main)
