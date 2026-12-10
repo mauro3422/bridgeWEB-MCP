@@ -1,0 +1,80 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+
+# Local environment and secrets
+*.bridge-profile.json
+.env
+.env.*
+*.local
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_rsa.*
+
+# OpenAI Secure MCP Tunnel local artifacts
+# Keep the tunnel client binary and generated profiles out of Git.
+tools/*.zip
+tools/*.tar.gz
+tools/tunnel-client/
+*.tunnel.log
+
+# Local test/sandbox artifacts
+sandbox/
+.smoke-test.txt
+*.smoke.log
+
+# Bridge runtime coordination files
+.bridge-restart-request
+.bridge-restart-ack
+.bridge/mssr-context-inbox.json
+
+# Logs and temp files
+*.log
+logs/
+tmp/
+temp/
+.cache/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Runtime crash/debug artifacts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+# Runtime metrics database
+/data/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+.tmp/
+
+# Local ContentNotes deployment candidates, rollback and QA receipts (not canonical source).
+/.runtime/contentnotes-stab02-candidate/
+/.runtime/contentnotes-stab02-scoped/
+/.runtime/contentnotes-v012a-provider-candidate/
+
+# Independent operator data
+*.bridge-profile.json
+.env
+.env.*
+node_modules/
+dist/
+.tmp/
+data/
+logs/
+.mssr/runtime/

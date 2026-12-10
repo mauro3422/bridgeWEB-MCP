@@ -1,0 +1,44 @@
+{
+  "name": "bridge-mcp",
+  "version": "0.6.216",
+  "description": "Bridge MCP independent source checkout",
+  "type": "module",
+  "bin": {
+    "bridge-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "check": "tsc --noEmit",
+    "start:portable": "node scripts/start-portable.mjs",
+    "test:host-profile": "node scripts/test-host-profile.mjs",
+    "test:portability": "node scripts/test-tool-portability.mjs",
+    "test:vendor": "node scripts/test-vendor-single-package.mjs",
+    "docs:tools": "npm run build && node scripts/generate-tools-doc.mjs",
+    "docs:tools:check": "npm run build && node scripts/generate-tools-doc.mjs --check",
+    "test": "npm run check && npm run build && npm run test:vendor && npm run test:host-profile && npm run test:portability && node scripts/generate-tools-doc.mjs --check"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/core": "^2.0.0",
+    "@modelcontextprotocol/node": "^2.0.0",
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/server": "^2.0.0",
+    "@typesafe-ai/sdk": "0.6.0",
+    "ssh2": "^1.17.0",
+    "zod": "^3.24.1",
+    "@mssr/core": "file:vendor/mssr-core-0.2.163+sha.296b0ad8.tgz"
+  },
+  "overrides": {
+    "@hono/node-server": "2.1.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.24",
+    "@types/ssh2": "^1.15.5",
+    "tsx": "^4.21.0",
+    "typescript": "^5.3.3"
+  },
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24"
+  }
+}

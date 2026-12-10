@@ -1,0 +1,3 @@
+# Agent instructions
+
+Read docs/AGENT_QUICKSTART.md and docs/CLONE_AND_RUN.md. Operate only within the operator-authorized workspace and follow project instructions. Discover live tool schemas and use structured MSSR routing. Do not assume optional providers are configured or ready. Keep profiles, credentials, runtime logs and state out of Git. For code changes, run npm run check, npm run build, and npm test; keep generated TOOLS.md synchronized. Never expose an unauthenticated HTTP endpoint publicly. Use operator-owned paths; legacy full-mode identifiers are compatibility details, not configuration.
