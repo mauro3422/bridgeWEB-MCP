@@ -7,7 +7,7 @@ import {
   buildMssrEvidenceAtom,
   buildMssrMarkdownDocumentSurface,
   mssrJevDecisionRequestSchema,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { createToolRegistry } from "../dist/tool-registry.js";
 import {
   createMssrJevBridgeDecisionProvider,

@@ -32,7 +32,7 @@ import {
   type ArchitectureStructuralReviewedBaseline,
   type ArchitectureStructureManifest,
   type ProjectContextManifest,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { createBridgeArchitectureImpactFilesystemObserver, observeBridgeArchitectureImpactProject } from "./architecture-impact-observer.js";
 import { buildImportGraph } from "./tools/shared/import-graph.js";
 

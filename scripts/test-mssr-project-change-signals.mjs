@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { evaluateMssrProjectKnowledgeMaintenance } from "@mauroprime/mssr";
+import { evaluateMssrProjectKnowledgeMaintenance } from "@mssr/core";
 import { isMssrRoutingSemanticOwnerPath } from "../dist/mssr-project-change-signals.js";
 
 assert.equal(isMssrRoutingSemanticOwnerPath("docs/skill-routing/INCIDENTS.md"), false);

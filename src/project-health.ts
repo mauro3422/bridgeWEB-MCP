@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { getBridgeToolProfile } from "./tool-portability.js";
-import { auditMssrProjectContextHealth, discoverMssrWorkspaceRepositories } from "@mauroprime/mssr";
+import { auditMssrProjectContextHealth, discoverMssrWorkspaceRepositories } from "@mssr/core";
 import { collectBridgeDocumentFreshness } from "./document-freshness-host.js";
 
 export const PROJECT_HEALTH_INTERVAL_MS = 24 * 60 * 60 * 1000;

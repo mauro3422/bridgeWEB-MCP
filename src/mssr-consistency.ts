@@ -5,7 +5,7 @@ import {
   type MssrConsistencyBoundary,
   type MssrConsistencyDecisionSupport,
   type MssrConsistencyObservation,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import type { BridgeNoticeAction, BridgeNoticeInput } from "./notices.js";
 import { adaptMssrOperationalDecision } from "./operational-notices.js";
 

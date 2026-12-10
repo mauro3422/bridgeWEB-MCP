@@ -6,7 +6,7 @@ import {
   hasSameMssrNoticeV1Semantics,
   mssrNoticeV1Schema,
   serializeMssrNoticeV1,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { adaptMssrOperationalDecision } from "../dist/operational-notices.js";
 import {
   clearBridgeNotices,

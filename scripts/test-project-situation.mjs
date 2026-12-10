@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { buildMssrSemanticClaimSituation, createEmptyMssrContextInboxState, evaluateMssrSituationModel } from "@mauroprime/mssr";
+import { buildMssrSemanticClaimSituation, createEmptyMssrContextInboxState, evaluateMssrSituationModel } from "@mssr/core";
 import {
   buildProjectSituationNoticeInputs,
   captureProjectSituationIfDue,

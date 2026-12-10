@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MSSR_FIRST_PARTY_SKILL_MANIFEST } from "@mauroprime/mssr";
+import { MSSR_FIRST_PARTY_SKILL_MANIFEST } from "@mssr/core";
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-mssr-first-party-"));
 const codexHome = path.join(sandbox, "codex");

@@ -8,7 +8,7 @@ import {
   type DocumentFreshnessEvaluation,
   type DocumentFreshnessManifest,
   type DocumentFreshnessObservation,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 const execFileAsync = promisify(execFile);
 const DEFAULT_MANIFEST_RELATIVE = ".mssr/document-freshness.json";

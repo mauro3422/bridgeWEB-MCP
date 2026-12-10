@@ -43,7 +43,7 @@ const [{ skillCatalogToolModule, closeCodexSkillDiscoveryForTests }, { mssrObser
   import("../dist/mssr-observatory.js"),
   import("../dist/metrics.js"),
 ]);
-const { defaultMssrSemanticExperienceStorePath, readMssrSemanticExperienceStore } = await import("@mauroprime/mssr");
+const { defaultMssrSemanticExperienceStorePath, readMssrSemanticExperienceStore } = await import("@mssr/core");
 
 const bootstrap = skillCatalogToolModule.handlers.skill_bootstrap;
 const evidence = mssrObservatoryToolModule.handlers.mssr_trace_evidence;

@@ -3,7 +3,7 @@ import {
   evaluateMssrProviderOperationalAttention,
   type MssrProviderOperationalProjection,
   type MssrProviderTargetOperationalState,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { SERVER_VERSION } from "./config.js";
 import { isToolEnabled } from "./tool-portability.js";
 import {

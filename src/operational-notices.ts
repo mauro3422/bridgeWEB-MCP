@@ -3,7 +3,7 @@ import {
   evaluateMssrOperationalNoticeTransition,
   parseMssrNoticeV1,
   type MssrOperationalNoticeDecision,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import type { BridgeNoticeInput } from "./notices.js";
 import type { ProjectHealthItem, ProjectHealthSnapshot } from "./project-health.js";
 import type { SkillHealthItem, SkillHealthSnapshot } from "./skill-health.js";

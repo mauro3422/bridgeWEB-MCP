@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { planArchitectureImpactObservations } from "@mauroprime/mssr";
+import { planArchitectureImpactObservations } from "@mssr/core";
 import {
   createBridgeArchitectureImpactFilesystemObserver,
   observeBridgeArchitectureImpactProject,

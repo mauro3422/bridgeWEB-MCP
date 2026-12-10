@@ -8,7 +8,7 @@ import {
   auditMssrProjectContextHealth,
   initializeMssrProject,
   loadProjectContextModules,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import {
   captureProjectHealthIfDue,
   collectProjectHealthSnapshot,

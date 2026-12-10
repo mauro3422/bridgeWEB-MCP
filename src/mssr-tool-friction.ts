@@ -2,7 +2,7 @@ import {
   evaluateMssrToolFrictionOperationalAttention,
   type MssrToolFrictionObservation,
   type MssrToolFrictionOperationalProjection,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import {
   classifyToolAuditError,
   type ToolFrictionMetricSnapshot,

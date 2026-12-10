@@ -31,7 +31,7 @@ import {
   structuredSkillIntentSchema,
   validateMssrCheckpointLifecycle,
   type MssrTelemetryEnvelope,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { SERVER_NAME, SERVER_VERSION } from "./config.js";
 import { measureRuntimeSync } from "./runtime-stall-diagnostics.js";
 import { getPendingTraceToolRowsSince, getTraceToolEvidence, resolveObservedTraceContext } from "./metrics.js";
@@ -68,13 +68,13 @@ export {
   MSSR_CHECKPOINT_TYPES,
   MSSR_OUTCOME_DIMENSION_STATUSES,
   MSSR_OUTCOME_EVIDENCE_KINDS,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 export type {
   MssrCheckpointType,
   MssrOutcomeDimensionStatus,
   MssrOutcomeEvidenceKind,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 export const MSSR_CONTEXT_SOURCES = [
   "current-conversation",

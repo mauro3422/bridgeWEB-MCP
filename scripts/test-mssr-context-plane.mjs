@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { initializeMssrProject } from "@mauroprime/mssr";
+import { initializeMssrProject } from "@mssr/core";
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-mssr-context-plane-"));
 process.env.CODEX_HOME = path.join(sandbox, "codex");

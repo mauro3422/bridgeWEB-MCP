@@ -10,24 +10,24 @@ import {
   evaluateMssrSemanticShadowEvidence,
   produceMssrSemanticContextMessages,
   retrieveMssrSemanticCandidates,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 const bridgePackage = JSON.parse(await fs.readFile(new URL("../package.json", import.meta.url), "utf8"));
 const packageLock = JSON.parse(await fs.readFile(new URL("../package-lock.json", import.meta.url), "utf8"));
-const mssrSpecifier = bridgePackage.dependencies?.["@mauroprime/mssr"];
+const mssrSpecifier = bridgePackage.dependencies?.["@mssr/core"];
 const mssrMatch = typeof mssrSpecifier === "string"
-  ? mssrSpecifier.match(/^file:(vendor\/mauroprime-mssr-(\d+\.\d+\.\d+)\+sha\.([0-9a-f]{8})\.tgz)$/)
+  ? mssrSpecifier.match(/^file:(vendor\/mssr-core-(\d+\.\d+\.\d+)\+sha\.([0-9a-f]{8})\.tgz)$/)
   : null;
 assert.ok(mssrMatch, "Bridge must pin MSSR to a content-addressed versioned local release-gate artifact");
 const [, vendorRelativePath, expectedVersion, expectedArtifactHashPrefix] = mssrMatch;
 const installedPackage = JSON.parse(
-  await fs.readFile(new URL("../node_modules/@mauroprime/mssr/package.json", import.meta.url), "utf8"),
+  await fs.readFile(new URL("../node_modules/@mssr/core/package.json", import.meta.url), "utf8"),
 );
 assert.equal(installedPackage.version, expectedVersion, `Bridge must consume its pinned MSSR ${expectedVersion} package`);
 const vendorTarball = await fs.readFile(new URL(`../${vendorRelativePath}`, import.meta.url));
 const vendorHash = createHash("sha256").update(vendorTarball).digest("hex");
 assert.equal(vendorHash.slice(0, 8), expectedArtifactHashPrefix, "Bridge vendor filename must identify the exact artifact hash prefix");
-const lockedMssr = packageLock.packages?.["node_modules/@mauroprime/mssr"];
+const lockedMssr = packageLock.packages?.["node_modules/@mssr/core"];
 assert.equal(lockedMssr?.version, expectedVersion, "package-lock.json must pin the same MSSR version as package.json");
 assert.equal(lockedMssr?.resolved, mssrSpecifier, "package-lock.json must point to the exact MSSR tarball selected by package.json");
 assert.equal(

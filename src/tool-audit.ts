@@ -1,4 +1,4 @@
-import type { MssrToolFrictionOperationalProjection } from "@mauroprime/mssr";
+import type { MssrToolFrictionOperationalProjection } from "@mssr/core";
 import type { ToolAuditMetricRow, ToolAuditMetricSnapshot } from "./metrics.js";
 import type { BridgeToolFrictionProjection } from "./mssr-tool-friction.js";
 import type { BridgeToolMetadata, BridgeToolSchema } from "./tools/types.js";

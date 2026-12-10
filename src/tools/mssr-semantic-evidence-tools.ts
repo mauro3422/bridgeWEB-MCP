@@ -31,7 +31,7 @@ import {
   type MssrJevDecisionRequest,
   type MssrJevDecisionResponse,
   type ProjectContextManifest,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { z } from "zod";
 import {
   bindProjectContextMetadataToLibrarianDocuments,

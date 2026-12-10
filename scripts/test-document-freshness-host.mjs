@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { initializeMssrProject } from "@mauroprime/mssr";
+import { initializeMssrProject } from "@mssr/core";
 import { collectBridgeDocumentFreshness } from "../dist/document-freshness-host.js";
 import { collectProjectHealthSnapshot } from "../dist/project-health.js";
 

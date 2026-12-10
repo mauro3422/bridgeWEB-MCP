@@ -6,7 +6,7 @@ import {
   mssrContextMessageSchema,
   selectMssrContextInboxMessages,
   structuredSkillIntentSchema,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 const now = "2026-09-25T05:50:00.000Z";
 const message = mssrContextMessageSchema.parse({

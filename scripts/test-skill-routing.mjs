@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { routingFixturesPath } from '@mauroprime/mssr';
+import { routingFixturesPath } from '@mssr/core';
 
 const root = path.resolve(process.cwd());
 const telemetrySandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-skill-routing-telemetry-'));

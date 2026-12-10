@@ -25,7 +25,7 @@ import {
   type MssrTraceLifecycleState,
   type MssrTraceTaskIdentity,
   type StructuredSkillIntent,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { adaptMssrOperationalDecision } from "./operational-notices.js";
 import type { BridgeNoticeAction, BridgeNoticeInput } from "./notices.js";
 import { findPersistedMssrTraceCandidates, purgeMssrTraceWorkingMemory, readPersistedMssrTraceState, type PersistedMssrTraceState } from "./mssr-observatory.js";

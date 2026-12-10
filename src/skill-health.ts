@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { auditSkillRouting, canonicalizeSkillEntries } from "@mauroprime/mssr";
+import { auditSkillRouting, canonicalizeSkillEntries } from "@mssr/core";
 import { discoverLocalSkills } from "./tools/skill-catalog-tools.js";
 
 const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;

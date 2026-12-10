@@ -67,7 +67,7 @@ export function buildLaunchPlan(profile, profileFile, transport, inherited=proce
     BRIDGE_MCP_METRICS_DIR:path.join(runtime,"data"),BRIDGE_MCP_LOG_DIR:path.join(runtime,"logs"),
     BRIDGE_MCP_BINARY_UPLOAD_DIR:path.join(runtime,"data","uploads"),
     BRIDGE_GCODE_SNAPSHOT_ROOT:path.join(runtime,"data","gcode-snapshots"),
-    BRIDGE_MCP_PROJECT_HEALTH_ROOT:workspace,BRIDGE_MCP_PROJECT_SITUATION_ROOT:workspace,MSSR_WORKSPACE_ROOT:workspace,
+    BRIDGE_MCP_PROJECT_HEALTH_ROOT:workspace,BRIDGE_MCP_PROJECT_SITUATION_ROOT:workspace,MSSR_WORKSPACE_ROOT:workspace,MSSR_STATE_ROOT:path.join(runtime,"data","mssr-state"),
     BRIDGE_MCP_DISABLE_GLOBAL_SKILL_MAINTENANCE:"1",CODEX_HOME:path.join(runtime,"codex")
   });
   return {env,cwd:runtime,entry:path.join(install,"dist",transport==="http"?"http.js":"index.js"),profile:"portable",providers:selected,workspace,runtime,port};

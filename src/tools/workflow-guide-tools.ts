@@ -15,7 +15,7 @@ import {
   structuredSkillIntentSchema,
   type SkillStage,
   type StructuredSkillIntent,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import type { BridgeToolModule } from "./types.js";
 import { assembleProjectContext } from "../project-context-assembler.js";
 import { resolveToolPath } from "./shared/process.js";

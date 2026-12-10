@@ -10,7 +10,7 @@ import {
   type ArchitectureImpactHostObserver,
   type ArchitectureImpactObservationPlan,
   type NormalizedArchitectureImpactEvidence,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 type ArchitectureImpactFsDependencies = {
   readFile: (filePath: string) => Promise<Buffer>;

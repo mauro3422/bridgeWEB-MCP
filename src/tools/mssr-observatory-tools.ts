@@ -1,4 +1,4 @@
-import { SKILL_PHASES, SKILL_SIGNALS, SKILL_STAGES, mssrTraceWorkingMemorySchema } from "@mauroprime/mssr";
+import { SKILL_PHASES, SKILL_SIGNALS, SKILL_STAGES, mssrTraceWorkingMemorySchema } from "@mssr/core";
 import { z } from "zod";
 import {
   MSSR_CHECKPOINT_TYPES,

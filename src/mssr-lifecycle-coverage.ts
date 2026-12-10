@@ -1,4 +1,4 @@
-import { evaluateMssrLifecycleActivation } from "@mauroprime/mssr";
+import { evaluateMssrLifecycleActivation } from "@mssr/core";
 import type { MssrTraceSessionSnapshot } from "./mssr-trace-context.js";
 import type { BridgeToolSchema } from "./tools/types.js";
 

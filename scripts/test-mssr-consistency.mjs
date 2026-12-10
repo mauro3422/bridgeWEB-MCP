@@ -19,16 +19,16 @@ async function fixture({
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "bridge-c2c-"));
   await fs.mkdir(path.join(root, "src"), { recursive: true });
   await fs.mkdir(path.join(root, "dist"), { recursive: true });
-  await fs.mkdir(path.join(root, "node_modules", "@mauroprime", "mssr"), { recursive: true });
+  await fs.mkdir(path.join(root, "node_modules", "@mssr", "core"), { recursive: true });
   await fs.writeFile(path.join(root, "package.json"), JSON.stringify({
     name: "bridge-c2c-fixture",
     version: packageVersion,
-    dependencies: { "@mauroprime/mssr": `file:vendor/mauroprime-mssr-${declaredMssr}.tgz` },
+    dependencies: { "@mssr/core": `file:vendor/mssr-core-${declaredMssr}.tgz` },
   }, null, 2));
   await fs.writeFile(path.join(root, "src", "config.ts"), `export const SERVER_VERSION = "${sourceVersion}";\n`);
   await fs.writeFile(path.join(root, "dist", "config.js"), `export const SERVER_VERSION = "${distVersion}";\n`);
-  await fs.writeFile(path.join(root, "node_modules", "@mauroprime", "mssr", "package.json"), JSON.stringify({
-    name: "@mauroprime/mssr",
+  await fs.writeFile(path.join(root, "node_modules", "@mssr", "core", "package.json"), JSON.stringify({
+    name: "@mssr/core",
     version: installedMssr,
   }, null, 2));
   return root;

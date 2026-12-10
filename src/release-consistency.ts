@@ -8,7 +8,7 @@ import {
   type MssrConsistencyObservation,
   type MssrSituationObservation,
   type MssrSituationSemanticClaimInput,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { SERVER_VERSION } from "./config.js";
 import type { BridgeNoticeInput } from "./notices.js";
 import { createMssrConsistencyNoticeTracker } from "./mssr-consistency.js";
@@ -64,7 +64,7 @@ function extractServerVersion(text: string): string | null {
 function extractMssrDependencyVersion(value: unknown): string | null {
   const dependency = bounded(value, 240);
   if (!dependency) return null;
-  const tarball = dependency.match(/mauroprime-mssr-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:\+sha\.[0-9a-f]{8})?\.tgz/i)?.[1];
+  const tarball = dependency.match(/mssr-core-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:\+sha\.[0-9a-f]{8})?\.tgz/i)?.[1];
   if (tarball) return bounded(tarball);
   const exact = dependency.match(/^(?:\^|~)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/)?.[1];
   return bounded(exact);
@@ -107,7 +107,7 @@ export async function collectBridgeReleaseConsistencyObservations(
   const packagePath = path.join(resolvedRoot, "package.json");
   const sourceConfigPath = path.join(resolvedRoot, "src", "config.ts");
   const distConfigPath = path.join(resolvedRoot, "dist", "config.js");
-  const installedMssrPath = path.join(resolvedRoot, "node_modules", "@mauroprime", "mssr", "package.json");
+  const installedMssrPath = path.join(resolvedRoot, "node_modules", "@mssr", "core", "package.json");
 
   const [packageJson, sourceConfig, distConfig, installedMssr] = await Promise.all([
     readJson(packagePath),
@@ -121,15 +121,15 @@ export async function collectBridgeReleaseConsistencyObservations(
     observations.push(observed("bridge.release-version", "package.json", "source", "canonical", bounded(packageJson.value.version), true));
     observations.push(observed(
       "bridge.mssr-package-version",
-      "package.json#dependencies.@mauroprime/mssr",
+      "package.json#dependencies.@mssr/core",
       "source",
       "canonical",
-      extractMssrDependencyVersion(packageJson.value.dependencies?.["@mauroprime/mssr"]),
+      extractMssrDependencyVersion(packageJson.value.dependencies?.["@mssr/core"]),
       true,
     ));
   } else {
     observations.push(unavailable("bridge.release-version", "package.json", "source", "canonical", true));
-    observations.push(unavailable("bridge.mssr-package-version", "package.json#dependencies.@mauroprime/mssr", "source", "canonical", true));
+    observations.push(unavailable("bridge.mssr-package-version", "package.json#dependencies.@mssr/core", "source", "canonical", true));
   }
 
   observations.push(sourceConfig.state === "observed"
@@ -141,8 +141,8 @@ export async function collectBridgeReleaseConsistencyObservations(
   observations.push(observed("bridge.release-version", "live-runtime", "runtime", "replica", bounded(runtimeVersion), true));
 
   observations.push(installedMssr.state === "observed"
-    ? observed("bridge.mssr-package-version", "node_modules/@mauroprime/mssr/package.json", "installed", "replica", bounded(installedMssr.value.version), true)
-    : unavailable("bridge.mssr-package-version", "node_modules/@mauroprime/mssr/package.json", "installed", "replica", true));
+    ? observed("bridge.mssr-package-version", "node_modules/@mssr/core/package.json", "installed", "replica", bounded(installedMssr.value.version), true)
+    : unavailable("bridge.mssr-package-version", "node_modules/@mssr/core/package.json", "installed", "replica", true));
 
   return observations;
 }

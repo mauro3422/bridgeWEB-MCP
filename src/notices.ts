@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { parseMssrNoticeV1, type MssrNotice } from "@mauroprime/mssr";
+import { parseMssrNoticeV1, type MssrNotice } from "@mssr/core";
 
 export type BridgeNoticeSeverity = "info" | "warning" | "error";
 

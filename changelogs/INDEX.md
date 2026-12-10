@@ -3,6 +3,7 @@
 Versioned release notes are the canonical change-history surface for MSSR debugging, maintenance, and persistence checks.
 
 ## Current releases
+- [0.6.214](0.6.214.md) - Neutral MSSR core package adoption (source candidate).
 - [0.6.213](0.6.213.md) - First-project onboarding through existing context tools (source candidate).
 - [0.6.212](0.6.212.md) - Portable host profile launcher and separate runtime roots (source candidate).
 - [0.6.211](0.6.211.md) - Explicit opt-in provider groups for portable installations (source candidate).

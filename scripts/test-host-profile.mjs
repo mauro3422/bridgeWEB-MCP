@@ -40,6 +40,7 @@ try{
   assert.equal(plan.env.BRIDGE_MCP_METRICS_DIR,path.join(runtime,"data"));
   assert.equal(plan.env.CODEX_HOME,path.join(runtime,"codex"));
   assert.equal(plan.env.MSSR_WORKSPACE_ROOT,workspace);
+  assert.equal(plan.env.MSSR_STATE_ROOT,path.join(runtime,"data","mssr-state"));
   for(const k of ["NODE_OPTIONS","ROBLOX_OPEN_CLOUD_API_KEY","SECRET_TEST","MAURO_BLENDER_MCP_ROOT"])assert.equal(plan.env[k],undefined);
   ok("personal settings and credentials not inherited; scoped runtime and workspace");
   for(const patch of [{schemaVersion:2},{workspaceRoot:runtime},{workspaceRoot:path.parse(workspace).root},{runtimeRoot:install},{workspaceRoot:"relative"},{httpPort:1},{providers:["quietdesk"]},{providers:["blender"]},{providerSettings:{NODE_OPTIONS:"--inspect"}},{providers:["tablet-whiteboard"],providerSettings:{TABLET_WHITEBOARD_URL:"http://10.evil.com"}}]){

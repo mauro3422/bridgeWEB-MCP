@@ -7,7 +7,7 @@ const root = new URL("../", import.meta.url);
 const json = name => JSON.parse(readFileSync(new URL(name, root), "utf8"));
 const pkg = json("package.json");
 const lock = json("package-lock.json");
-const name = "@mauroprime/mssr";
+const name = "@mssr/core";
 const spec = pkg.dependencies[name];
 assert.match(spec, /^file:vendor\/[^/\\]+\.tgz$/);
 assert.equal(lock.packages[""].dependencies[name], spec);

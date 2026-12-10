@@ -25,7 +25,7 @@ import {
   mssrProjectRelativePath,
   parseVersionChangelogMarkdown,
   planMssrProjectContextModularization,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { captureProjectKnowledge, updateProjectContextSection } from "../project-context-writer.js";
 import { recoverOversizedProjectContextCore } from "../project-context-core-recovery.js";
 import { isMssrRoutingSemanticOwnerPath } from "../mssr-project-change-signals.js";

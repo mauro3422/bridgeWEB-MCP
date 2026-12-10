@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { MSSR_TRACE_CONTRACT_VERSION } from "@mauroprime/mssr";
+import { MSSR_TRACE_CONTRACT_VERSION } from "@mssr/core";
 
-export { MSSR_TRACE_CONTRACT_VERSION } from "@mauroprime/mssr";
+export { MSSR_TRACE_CONTRACT_VERSION } from "@mssr/core";
 
 export type MssrObservabilityEpochState = {
   schemaVersion: 1;

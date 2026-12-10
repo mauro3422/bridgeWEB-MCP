@@ -6,7 +6,7 @@ import {
   extractProjectContextSections,
   preflightMssrProjectContextWrite,
   upsertMarkdownSection,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { assertPathAllowed } from "./tools/shared/path.js";
 
 const SHA256 = /^[0-9a-f]{64}$/i;

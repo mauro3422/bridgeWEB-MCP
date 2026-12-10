@@ -9,7 +9,7 @@ import {
   type ProjectContextSource,
   type SkillStage,
   type StructuredSkillIntent,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 const MAX_SOURCE_CHARS = 80_000;
 

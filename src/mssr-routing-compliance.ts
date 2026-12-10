@@ -3,7 +3,7 @@ import {
   evaluateMssrRoutingComplianceOperationalAttention,
   type MssrRoutingComplianceObservation,
   type MssrRoutingComplianceOperationalProjection,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import type { BridgeNoticeAction, BridgeNoticeInput } from "./notices.js";
 
 type JsonRecord = Record<string, unknown>;

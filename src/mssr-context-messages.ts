@@ -20,7 +20,7 @@ import {
   type MssrContextMessageSelection,
   type SkillStage,
   type StructuredSkillIntent,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import type { BridgeNoticeInput } from "./notices.js";
 
 const evidenceInputSchema = {

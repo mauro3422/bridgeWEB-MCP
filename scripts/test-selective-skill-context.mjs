@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { assembleCodexSkillContext, continueSkillContextPage, mssrFirstPartySkillsRoot, planCodexSkillContexts } from "@mauroprime/mssr";
-import { structuredSkillIntentSchema } from "@mauroprime/mssr";
+import { assembleCodexSkillContext, continueSkillContextPage, mssrFirstPartySkillsRoot, planCodexSkillContexts } from "@mssr/core";
+import { structuredSkillIntentSchema } from "@mssr/core";
 
 const firstPartySkillsRoot = mssrFirstPartySkillsRoot();
 const customSkillsRoot = "D:\\Dev\\mauroprime-skills\\skills";

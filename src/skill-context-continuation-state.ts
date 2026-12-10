@@ -3,7 +3,7 @@ import type {
   SkillContextRetentionReceipt,
   SkillReferenceMode,
   StructuredSkillIntent,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 import type { BootstrapDiagnosticSection } from "./skill-context-response.js";
 

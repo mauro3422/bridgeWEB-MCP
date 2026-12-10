@@ -13,7 +13,7 @@ import {
   type MssrProducerObservation,
   type MssrSituationModelResult,
   type MssrSituationObservation,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import type { BridgeNoticeInput } from "./notices.js";
 import { collectBridgeReleaseSemanticSituationObservations } from "./release-consistency.js";
 import { adaptMssrOperationalDecision } from "./operational-notices.js";

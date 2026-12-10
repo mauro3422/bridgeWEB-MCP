@@ -6,7 +6,7 @@ import {
   type MssrInfrastructureOperationalProjection,
   type MssrRestartOperationalState,
   type MssrTunnelOperationalState,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { SERVER_VERSION } from "./config.js";
 import type { BridgeNoticeInput } from "./notices.js";
 import { adaptMssrOperationalDecision } from "./operational-notices.js";

@@ -16,7 +16,7 @@ import {
   type MssrProjectKnowledgeCaptureInput,
   type ProjectContextTopic,
   type ProjectKnowledgeKind,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { assertPathAllowed } from "./tools/shared/path.js";
 
 const KIND_FILE: Record<ProjectKnowledgeKind, string> = {

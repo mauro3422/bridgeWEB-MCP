@@ -8,7 +8,7 @@ import {
   type MssrLibrarianCatalogRecord,
   type MssrLibrarianRetrievalDocument,
   type ProjectContextManifest,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 export const MSSR_PROJECT_CONTEXT_LIBRARIAN_METADATA_MODE = "project-context-single-section" as const;
 

@@ -7,7 +7,7 @@ import {
   mssrCrossRepoAssetOwnershipInputSchema,
   validateMssrCrossRepoOwnershipTransition,
   type MssrCrossRepoOwnershipDecision,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import type { BridgeToolModule } from "./types.js";
 import { resolveToolPath } from "./shared/path.js";
 

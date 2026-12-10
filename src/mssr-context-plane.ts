@@ -3,7 +3,7 @@ import {
   loadMssrContextInboxStateFromFile,
   resolveMssrContextInboxPath,
   type MssrContextDeliveryReceipt,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 
 const EVIDENCE_IDENTITY_KEYS = ["kind", "ref", "summary", "canonicalOwner", "provenance", "freshness", "observedAt", "revision"] as const;
 

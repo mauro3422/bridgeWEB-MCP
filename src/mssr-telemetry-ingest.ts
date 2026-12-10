@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { mssrHostCallEnvelopeSchema } from "@mauroprime/mssr";
+import { mssrHostCallEnvelopeSchema } from "@mssr/core";
 import { recordExternalMssrTelemetry, resolveExternalMssrRouteTrace } from "./mssr-observatory.js";
 import { beginToolMetric, classifyMssrRoutingStatus, finishToolMetric, hasObservedToolCall, resolveObservedSessionTrace } from "./metrics.js";
 

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { evaluateMssrOperationalNoticeTransition } from "@mauroprime/mssr";
+import { evaluateMssrOperationalNoticeTransition } from "@mssr/core";
 import { adaptMssrOperationalDecision } from "../dist/operational-notices.js";
 import {
   clearBridgeNotices,

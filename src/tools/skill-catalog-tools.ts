@@ -62,7 +62,7 @@ import {
   type PlannedSkillContext,
   type SkillContextRetentionReceipt,
   type SkillReferenceMode,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import {
   MSSR_CONTEXT_MESSAGE_INPUT_SCHEMA,
   mssrContextMessageToBridgeNotice,

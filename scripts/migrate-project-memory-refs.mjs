@@ -242,7 +242,7 @@ export async function migrateProjectMemoryRefs({
 
 async function importMssr(entry) {
   if (entry) return await import(pathToFileURL(path.resolve(entry)).href);
-  return await import("@mauroprime/mssr");
+  return await import("@mssr/core");
 }
 
 function parseArgs(argv) {

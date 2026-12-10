@@ -3,7 +3,7 @@ import { Server as ModernServer } from "@modelcontextprotocol/server";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { evaluateMssrCrossRepoAssetOwnership, mssrCrossRepoAssetOwnershipInputSchema } from "@mauroprime/mssr";
+import { evaluateMssrCrossRepoAssetOwnership, mssrCrossRepoAssetOwnershipInputSchema } from "@mssr/core";
 import {
   CallToolRequestSchema,
   ErrorCode,

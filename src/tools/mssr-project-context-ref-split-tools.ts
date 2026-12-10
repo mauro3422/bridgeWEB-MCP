@@ -4,7 +4,7 @@ import {
   mssrSemanticTraceProjectionSchema,
   planMssrProjectContextReferenceSplit,
   type MssrSemanticCuratorProvider,
-} from "@mauroprime/mssr";
+} from "@mssr/core";
 import { z } from "zod";
 import { createMssrJevBridgeDecisionProvider } from "./mssr-semantic-evidence-tools.js";
 import { resolveToolPath } from "./shared/path.js";
