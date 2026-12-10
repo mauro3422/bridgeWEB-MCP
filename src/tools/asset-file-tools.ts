@@ -227,7 +227,7 @@ export const assetFileToolModule: BridgeToolModule = {
  name:"asset-files",
  tools:[{
   name:"asset_import_files",
-  description:"Import ChatGPT-authorized files (images, audio, video, documents, archives, .blend, other bytes) to safe MauroPrime local paths. Use ChatGPT file attachments/generations as top-level file parameters; the host resolves file_id/download_url automatically. No manual Base64, execution, installation or decompression. HTTPS allowlisted download, streamed atomic staging, SHA-256 and receipt. Maximum 512 MiB per file / 1 GiB batch; no execution or installation.",
+  description:"Import ChatGPT-authorized files (images, audio, video, documents, archives, .blend, other bytes) to safe authorized local paths. Use ChatGPT file attachments/generations as top-level file parameters; the host resolves file_id/download_url automatically. No manual Base64, execution, installation or decompression. HTTPS allowlisted download, streamed atomic staging, SHA-256 and receipt. Maximum 512 MiB per file / 1 GiB batch; no execution or installation.",
   inputSchema:{
    type:"object",properties:{
     files:{type:"array",minItems:1,maxItems:MAX_FILES,items:{type:"object",properties:{download_url:{type:"string"},file_id:{type:"string"},mime_type:{type:"string"},file_name:{type:"string"}},required:["download_url","file_id"],additionalProperties:false}},

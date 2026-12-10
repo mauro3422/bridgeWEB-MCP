@@ -22,6 +22,7 @@ import { resolveToolPath } from "./shared/process.js";
 import { BridgeTimingCollector } from "./shared/timing.js";
 
 import { findExistingSkillCoverage, isSkillCoverageMetaTask } from "./skill-catalog-tools.js";
+import { getBridgeToolProfile, isToolEnabled } from "../tool-portability.js";
 const GUIDE_SCHEMA_VERSION = 1;
 const MAX_GUIDES = 200;
 const MAX_GUIDE_TEXT_CHARS = 120_000;
@@ -236,13 +237,16 @@ async function discoverGuides(projectRoot?: string): Promise<GuideDiscoveryResul
   const projectDiscovery = projectRoot
     ? await discoverInRoot(projectGuideRoot(projectRoot), "project")
     : { guides: [], warnings: [] } satisfies GuideDiscoveryResult;
-  const globalDiscovery = await discoverInRoot(globalGuideRoot(), "global");
+  // The full bundle contains installation-specific guides. A portable host must not implicitly load them.
+  const globalDiscovery = getBridgeToolProfile() === "portable"
+    ? { guides: [], warnings: [] } satisfies GuideDiscoveryResult
+    : await discoverInRoot(globalGuideRoot(), "global");
   const merged = new Map<string, DiscoveredGuide>();
   for (const guide of globalDiscovery.guides) merged.set(guide.manifest.name, guide);
   for (const warning of projectDiscovery.warnings) merged.delete(warning.guideName);
   for (const guide of projectDiscovery.guides) merged.set(guide.manifest.name, guide);
   return {
-    guides: [...merged.values()].sort((a, b) => a.manifest.name.localeCompare(b.manifest.name)),
+    guides: [...merged.values()].filter(guide => getBridgeToolProfile() === "full" || guide.manifest.recommendedTools.every(name => isToolEnabled(name))).sort((a, b) => a.manifest.name.localeCompare(b.manifest.name)),
     warnings: [...globalDiscovery.warnings, ...projectDiscovery.warnings],
   };
 }
@@ -733,7 +737,7 @@ export const workflowGuideToolModule: BridgeToolModule = {
           },
           stage: { type: "string", enum: [...SKILL_STAGES], default: "start", description: "Current MSSR lifecycle stage used to select project-context modules." },
           maxProjectContextChars: { type: "number", default: 12000, minimum: 2000, maximum: 80000, description: "Character budget for modular project core plus selected project modules. Required core is never silently truncated." },
-          workflowKey: { type: "string", pattern: "^[a-z0-9][a-z0-9._-]{1,79}$", description: "Optional stable workflow id shared by related executions, for example mauroprime-system-loop. This is local control metadata, not a ChatGPT conversation id." },
+          workflowKey: { type: "string", pattern: "^[a-z0-9][a-z0-9._-]{1,79}$", description: "Optional stable workflow id shared by related executions, for example local-project-loop. This is local control metadata, not a ChatGPT conversation id." },
           includeAgents: { type: "boolean", default: true },
           includeProjectContext: { type: "boolean", default: true },
           includeGuides: { type: "boolean", default: true },

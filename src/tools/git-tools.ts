@@ -1,6 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
-import { DEFAULT_GIT_REMOTE_URL } from "../config.js";
+
 import type { BridgeToolModule } from "./types.js";
 import { assertPathAllowed, resolveToolPath } from "./shared/path.js";
 import { runProcess, tailText } from "./shared/process.js";
@@ -273,7 +273,7 @@ export const gitToolModule: BridgeToolModule = {
     { name: "git_compare_branches", description: "Compare two Git refs using sensitive-path-filtered three-dot diff statistics and commits unique to the head ref.", inputSchema: { type: "object", properties: { cwd: { type: "string" }, base: { type: "string" }, head: { type: "string" }, maxChars: { type: "number", default: 50000, minimum: 1000, maximum: 200000 } }, required: ["base", "head"], additionalProperties: false } },
     { name: "git_create_branch", description: "Create a validated Git branch and optionally switch to it.", inputSchema: { type: "object", properties: { cwd: { type: "string" }, name: { type: "string" }, startPoint: { type: "string" }, checkout: { type: "boolean", default: true } }, required: ["name"], additionalProperties: false } },
     { name: "git_restore_file", description: "Restore one repository file from a validated Git source into the index and/or working tree. If staged=false and worktree=false, no restore is executed and the tool returns a recovery hint instead of failing schema validation.", inputSchema: { type: "object", properties: { cwd: { type: "string" }, path: { type: "string" }, source: { type: "string", default: "HEAD" }, staged: { type: "boolean", default: false }, worktree: { type: "boolean", default: true } }, required: ["path"], additionalProperties: false } },
-    { name: "git_set_remote", description: "Add or update a GitHub HTTPS remote for the current project.", inputSchema: { type: "object", properties: { repoUrl: { type: "string", default: DEFAULT_GIT_REMOTE_URL }, remote: { type: "string", default: "origin" }, cwd: { type: "string" } }, additionalProperties: false } },
+    { name: "git_set_remote", description: "Add or update an explicitly supplied GitHub HTTPS remote for the current project. Never infer a repository URL.", inputSchema: { type: "object", properties: { repoUrl: { type: "string", description: "User-authorized destination repository URL." }, remote: { type: "string", default: "origin" }, cwd: { type: "string" } }, required: ["repoUrl"], additionalProperties: false } },
     { name: "git_commit_all", description: "Stage all changed repository paths and create a commit, but refuse the operation when any changed path is denied by the sensitive-path policy.", inputSchema: { type: "object", properties: { message: { type: "string" }, cwd: { type: "string" } }, required: ["message"], additionalProperties: false } },
     { name: "git_push_current_branch", description: "Push the current Git branch to a remote using local credentials.", inputSchema: { type: "object", properties: { remote: { type: "string", default: "origin" }, branch: { type: "string" }, cwd: { type: "string" } }, additionalProperties: false } },
   ],
@@ -285,7 +285,7 @@ export const gitToolModule: BridgeToolModule = {
     git_compare_branches: async (args) => { const p = z.object({ cwd: z.string().optional(), base: z.string(), head: z.string(), maxChars: z.number().int().min(1000).max(200000).default(50000) }).parse(args); return gitCompareBranches(p.cwd, p.base, p.head, p.maxChars); },
     git_create_branch: async (args) => { const p = z.object({ cwd: z.string().optional(), name: z.string(), startPoint: z.string().optional(), checkout: z.boolean().default(true) }).parse(args); return gitCreateBranch(p.cwd, p.name, p.startPoint, p.checkout); },
     git_restore_file: async (args) => { const p = z.object({ cwd: z.string().optional(), path: z.string(), source: z.string().default("HEAD"), staged: z.boolean().default(false), worktree: z.boolean().default(true) }).parse(args); return gitRestoreFile(p.cwd, p.path, p.source, p.staged, p.worktree); },
-    git_set_remote: async (args) => { const p = z.object({ repoUrl: z.string().default(DEFAULT_GIT_REMOTE_URL), remote: z.string().default("origin"), cwd: z.string().optional() }).parse(args); return gitSetRemote(p.repoUrl, p.remote, p.cwd); },
+    git_set_remote: async (args) => { const p = z.object({ repoUrl: z.string().min(1), remote: z.string().default("origin"), cwd: z.string().optional() }).parse(args); return gitSetRemote(p.repoUrl, p.remote, p.cwd); },
     git_commit_all: async (args) => { const p = z.object({ message: z.string().min(1).max(200), cwd: z.string().optional() }).parse(args); return gitCommitAll(p.message, p.cwd); },
     git_push_current_branch: async (args) => { const p = z.object({ remote: z.string().default("origin"), branch: z.string().optional(), cwd: z.string().optional() }).parse(args); return gitPushCurrentBranch(p.remote, p.branch, p.cwd); },
   },

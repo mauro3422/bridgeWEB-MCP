@@ -2,7 +2,7 @@ export const dashboardMarkup = `
 <header class="topbar topbar-v2">
   <div class="brand">
     <div class="brand-row">
-      <h1>MauroPrime</h1>
+      <h1>Bridge MCP</h1>
       <span id="server-version" class="brand-version">v—</span>
     </div>
     <div id="server-subtitle" class="brand-subtitle">Bridge dashboard · UX v2-B · actualización cada 5 s</div>

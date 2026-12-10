@@ -3,6 +3,7 @@
 This is a portable host-use guide, not a project's instructions, a permission grant, or a replacement for MSSR. Use the live catalog as the authority for names, schemas, annotations, and availability; see [TOOLS.md](../TOOLS.md) for the generated reference.
 
 ## 1. Connect and discover
+- For a new independent installation use the `portable` profile; see [Tool profiles](TOOL_PORTABILITY.md). Check the active catalog rather than assuming an external provider exists.
 - Use the configured MCP connection on the local host. Do not infer a user's path, machine identity, credentials, or installed providers from examples.
 - Call `bridge_health` with `check: "catalog"` if tool exposure is uncertain; inspect the exact live schema with `bridge_tool_schema`. Prefer a dedicated tool. If the client catalog is stale, use `bridge_tool_query` for read-only calls or `bridge_tool_action` with exact confirmation for permitted mutations, following its schema. Never use a wrapper to bypass policy.
 - Resolve the authorized project root, inspect its directory and Git state, and read applicable AGENTS instructions. Do not assume the current working directory is the target.

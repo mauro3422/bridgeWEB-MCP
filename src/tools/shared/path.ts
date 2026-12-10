@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { getBridgeToolProfile } from "../../tool-portability.js";
 import fsPromises from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -146,8 +147,8 @@ export function getPathPolicy(env: NodeJS.ProcessEnv = process.env) {
     .map((item) => item.trim())
     .filter(Boolean);
 
-  const allowedRoots = existingDirectoryCandidates(configuredRoots.length > 0 ? configuredRoots : defaultAllowedRoots());
-  const readOnlyRoots = existingPathCandidates(configuredReadOnlyRoots.length > 0 ? configuredReadOnlyRoots : defaultReadOnlyRoots());
+  const allowedRoots = existingDirectoryCandidates(configuredRoots.length > 0 ? configuredRoots : getBridgeToolProfile(env) === "portable" ? [process.cwd()] : defaultAllowedRoots());
+  const readOnlyRoots = existingPathCandidates(configuredReadOnlyRoots.length > 0 ? configuredReadOnlyRoots : getBridgeToolProfile(env) === "portable" ? [] : defaultReadOnlyRoots());
   const deniedPaths = [...defaultDeniedPaths(), ...configuredDeniedPaths.map((item) => path.resolve(item))];
   const deniedNames = Array.from(new Set([...DEFAULT_DENIED_NAMES, ...configuredDeniedNames].map((item) => item.toLowerCase())));
 

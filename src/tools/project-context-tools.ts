@@ -264,7 +264,7 @@ export const projectContextToolModule: BridgeToolModule = {
       inputSchema: {
         type: "object",
         properties: {
-          workspaceRoot: { type: "string", description: "Workspace containing Git repositories, for example D:\\Dev." },
+          workspaceRoot: { type: "string", description: "Authorized workspace directory containing Git repositories." },
           includeUnmanaged: { type: "boolean", default: false },
           maxDepth: { type: "number", minimum: 0, maximum: 6, default: 2 },
         },

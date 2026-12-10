@@ -5,6 +5,8 @@ import { SERVER_NAME, SERVER_VERSION } from "../dist/config.js";
 const CHECK_MODE = process.argv.includes("--check");
 const OUT_PATH = "TOOLS.md";
 
+// The generated reference describes the complete catalog, regardless of deployment profile.
+process.env.BRIDGE_MCP_TOOL_PROFILE = "full";
 const registry = createDefaultToolRegistry();
 
 const groupRules = [
@@ -51,6 +53,7 @@ function metadataLine(tool) {
     metadata.role ? `role=${metadata.role}` : null,
     metadata.family ? `family=${metadata.family}` : null,
     metadata.lifecycle ? `lifecycle=${metadata.lifecycle}` : null,
+    metadata.portability ? `profile=${metadata.portability.portable ? "portable+full" : "full-only"} · dependency=${metadata.portability.group}` : null,
     metadata.aliasOf ? `aliasOf=${metadata.aliasOf}` : null,
     metadata.preferredTool ? `preferred=${metadata.preferredTool}` : null,
   ].filter(Boolean);

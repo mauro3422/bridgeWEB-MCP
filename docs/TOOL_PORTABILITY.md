@@ -1,0 +1,66 @@
+# Tool portability contract
+
+## Profiles
+
+Bridge MCP has a single codebase with two startup profiles selected by the host, not by tool arguments.
+
+| Profile | Tools | Purpose |
+| --- | ---: | --- |
+| full (compatibility default) | 264 | Existing installations; preserves the complete catalog and provider adapters. |
+| portable | 161 | New independent installations; external application providers and installation-specific operations are not registered. |
+
+The portable profile does **not** require a source checkout of any other MCP for ordinary Bridge operations. MSSR remains a required bundled package (0.2.162); it is not a remotely connected MCP. Git, Python, Windows operations, client file transfer and MCP Apps still require their respective host programs/platform/client features. The profile is not a security sandbox: ordinary tool authorization, path policy, approval, and operating-system security continue to apply.
+
+## Startup example (Windows PowerShell)
+
+Run from the authorized Bridge installation directory after dependencies have been installed and the candidate built:
+
+```powershell
+$env:BRIDGE_MCP_TOOL_PROFILE = "portable"
+$env:BRIDGE_MCP_ALLOWED_ROOTS = "C:\Work\Projects;C:\Work\bridge-mcp"
+npm run start:http
+```
+
+Use paths that actually exist on the new host. To use stdio, configure the same environment for the MCP client and run the stdio entry point instead. The default HTTP endpoint remains loopback-only. Set up the user's own tunnel/watchdog separately when needed. If allowed roots are omitted, the portable profile uses only its working directory, with no automatic personal read-only roots. Do not disable path security for convenience. Restart/reconnect the selected instance when changing the profile; the full profile remains the backward-compatible default for existing installations.
+
+## Complete catalog classification
+
+The canonical per-tool inventory is [src/tool-portability.ts](../src/tool-portability.ts). The generated [TOOLS.md](../TOOLS.md) lists every tool, exact schema, annotations, and profile/dependency group. Unreviewed new tools are excluded from the portable registry; the regression requires the inventory to match the complete full catalog exactly.
+
+| Group | Count | Portable | Dependency |
+| --- | ---: | --- | --- |
+| bridge-local | 69 | yes | Bridge-owned local operations; some use local OS helpers/Python. |
+| bridge-apps | 29 | yes | Local snapshots, receipts and MCP Apps client features. |
+| bundled-mssr | 34 | yes | Bundled MSSR and optionally the user's own local skills. |
+| git | 11 | yes | Git executable; explicit remote and user credentials when publishing. |
+| python | 8 | yes | Local Python; optional project packages. |
+| bridge-transport | 5 | yes | Loopback Bridge/tunnel/watchdog; explicit diagnostics can report unavailable infrastructure. |
+| windows | 3 | yes | Windows-specific native operations. |
+| host-transfer | 2 | yes | Authorized client file parameters; not another MCP. |
+| blender | 46 | no | Blender application/provider, including two Geometry Lab materialization operations. |
+| quietdesk | 12 | no | Separate QuietDesk installation and configured targets. |
+| roblox | 10 | no | Roblox Studio/provider. |
+| godot | 8 | no | Godot editor/provider. |
+| tablet-whiteboard | 7 | no | Separate whiteboard service. |
+| contentnotes | 5 | no | Separate ContentNotes provider. |
+| bambu | 4 | no | Separate Bambu Studio provider. |
+| remote-node | 4 | no | Configured SSH nodes and pinned keys. |
+| jev | 3 | no | External TypeSafe/Jev service and credential. |
+| bridge-release | 3 | no | Full maintainer validation includes installation/provider checks. |
+| media-service | 1 | no | Optional media pipeline and speech service. |
+
+## Hidden dependencies and retained boundaries
+
+- Portable registration removes both tool schema and handler. Generic query/action wrappers use only that active registry. No provider discovery, direct invocation, or wrapper escape for disabled tools. This does not constrain arbitrary user-authorized terminal commands.
+- MSSR skips Roblox skill discovery, awareness and explicit/automatic Roblox skill loading in portable mode. Existing local skills remain optional; personal first-party skill wording and package naming require a separate MSSR-owner cleanup.
+- Local Geometry Lab review, draft, snapshot and approval operations remain; topology/assembly preparation that invokes the separate Blender owner is full-only. Local G-code viewing consumes an existing valid snapshot, not the printer provider.
+- Existing Godot scene/config write protection remains fail-closed; an existing Godot scene/config that needs editor-state proof cannot be modified through generic file writers without the required evidence. Do not bypass that guard with shell writes. A verified provider-free offline Godot editing workflow is future work.
+- Global workflow guides are not implicitly loaded in portable mode; a project-local guide is selected only if all declared recommended tools are enabled. The neutral quickstart and AGENTS template are the initial guide. Curated portable global guides are a later improvement.
+- Git remote setup requires an explicit user-authorized repoUrl in both profiles. No personal repository fallback.
+- Legacy MCP Apps URI/schema identifiers are retained for compatibility. Resource content, personal provider defaults in the full profile, packaging/privacy audit, and optional provider configuration remain further work.
+
+## Verification
+
+`npm run test:portability` tests an already built candidate; set BRIDGE_TEST_DIST to an isolated compiled directory to avoid overwriting an active runtime. It verifies exact full/portable inventories, contract parity for retained tools, disabled direct and delegated calls, explicit Git remote, path defaults, isolated file/Git operations, provider-free MSSR skill discovery, guide filtering and real stdio/legacy HTTP/modern HTTP tool listing. It is included in the regression gate.
+
+The 0.6.210 source candidate passed 10 focused groups (264 full, 161 portable, 103 excluded, 309 direct/wrapper rejection assertions). This is not a clean-machine install or full release suite, and it has not been activated on the current production runtime.

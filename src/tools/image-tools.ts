@@ -862,7 +862,7 @@ export const imageToolModule: BridgeToolModule = {
     },
     {
       name: "image_asset_import_files",
-      description: "Primary ChatGPT Web path for persisting generated or edited images on MauroPrime. Receives ChatGPT-authorized image file parameters, downloads the original bytes without recompression or agent-side base64 conversion, validates signatures, MIME, dimensions and byte limits, saves atomically, records SHA-256 provenance, and can write a JSON manifest.",
+      description: "Primary ChatGPT Web path for persisting generated or edited images on the authorized local host. Receives ChatGPT-authorized image file parameters, downloads the original bytes without recompression or agent-side base64 conversion, validates signatures, MIME, dimensions and byte limits, saves atomically, records SHA-256 provenance, and can write a JSON manifest.",
       inputSchema: {
         type: "object",
         $defs: {

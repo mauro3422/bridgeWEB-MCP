@@ -1,4 +1,5 @@
 import { compactRouteContextPlane, compactRouteNearMatches } from "../compact-route-context.js";
+import { isToolEnabled } from "../tool-portability.js";
 import { createHash } from "node:crypto";
 import { watch, type Dirent, type FSWatcher } from "node:fs";
 import fs from "node:fs/promises";
@@ -980,7 +981,7 @@ async function discoverAllSkills(includeRoblox = true): Promise<{ skills: SkillE
       discoveryCache: codexSkillDiscoveryCacheStatus(),
     },
   };
-  if (includeRoblox) {
+  if (includeRoblox && isToolEnabled("roblox_mcp_status")) {
     try {
       const discovered = await discoverRobloxSkills();
       roblox = discovered.skills;
@@ -1313,7 +1314,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
           sources: { type: "array", items: { type: "string", enum: ["codex-local", "codex-system", "codex-plugin", "roblox"] } },
           maxResults: { type: "number", default: 8, minimum: 1, maximum: 16 },
           responseMode: { type: "string", enum: routeResponseModes, default: "compact", description: "compact returns the actionable phase route; debug includes full scores, metadata and phase diagnostics." },
-          workflowKey: { type: "string", pattern: "^[a-z0-9][a-z0-9._-]{1,79}$", description: "Optional stable workflow id shared by related traces, for example mauroprime-system-loop. It is local observability metadata, not a ChatGPT conversation id." },
+          workflowKey: { type: "string", pattern: "^[a-z0-9][a-z0-9._-]{1,79}$", description: "Optional stable workflow id shared by related traces, for example local-project-loop. It is local observability metadata, not a ChatGPT conversation id." },
           taskKey: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]*$", minLength: 2, maxLength: 160, description: "Explicit stable human-task identity. Never inferred from task prose, workflow similarity, recency, or inactivity." },
           parentTraceId: { type: "string", minLength: 6, maxLength: 128, description: "Optional explicit parent trace inside the same task. Correlation only; never lifecycle authority. Requires taskKey." },
           supersedesTraceId: { type: "string", minLength: 6, maxLength: 128, description: "Optional explicit trace replaced by this trace inside the same task. Correlation only; never closes the older trace. Requires taskKey." },
@@ -1369,7 +1370,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
           maxContextMessages: { type: "number", default: 12, minimum: 0, maximum: 32 },
           maxContextMessageChars: { type: "number", default: 6000, minimum: 0, maximum: 20000 },
           responseMode: { type: "string", enum: routeResponseModes, default: "compact", description: "compact returns the actionable phase route; debug includes full scores, metadata and phase diagnostics." },
-          workflowKey: { type: "string", pattern: "^[a-z0-9][a-z0-9._-]{1,79}$", description: "Optional stable workflow id shared by related traces, for example mauroprime-system-loop. It is local observability metadata, not a ChatGPT conversation id." },
+          workflowKey: { type: "string", pattern: "^[a-z0-9][a-z0-9._-]{1,79}$", description: "Optional stable workflow id shared by related traces, for example local-project-loop. It is local observability metadata, not a ChatGPT conversation id." },
           taskKey: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]*$", minLength: 2, maxLength: 160, description: "Explicit stable human-task identity. Never inferred from task prose, workflow similarity, recency, or inactivity." },
           parentTraceId: { type: "string", minLength: 6, maxLength: 128, description: "Optional explicit parent trace inside the same task. Correlation only; never lifecycle authority. Requires taskKey." },
           supersedesTraceId: { type: "string", minLength: 6, maxLength: 128, description: "Optional explicit trace replaced by this trace inside the same task. Correlation only; never closes the older trace. Requires taskKey." },
@@ -1430,7 +1431,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
               additionalProperties: false,
             },
           },
-          workflowKey: { type: "string", pattern: "^[a-z0-9][a-z0-9._-]{1,79}$", description: "Optional stable workflow id shared by related traces, for example mauroprime-system-loop. It is local observability metadata, not a ChatGPT conversation id." },
+          workflowKey: { type: "string", pattern: "^[a-z0-9][a-z0-9._-]{1,79}$", description: "Optional stable workflow id shared by related traces, for example local-project-loop. It is local observability metadata, not a ChatGPT conversation id." },
           taskKey: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]*$", minLength: 2, maxLength: 160, description: "Explicit stable human-task identity. Never inferred from task prose, workflow similarity, recency, or inactivity." },
           parentTraceId: { type: "string", minLength: 6, maxLength: 128, description: "Optional explicit parent trace inside the same task. Correlation only; never lifecycle authority. Requires taskKey." },
           supersedesTraceId: { type: "string", minLength: 6, maxLength: 128, description: "Optional explicit trace replaced by this trace inside the same task. Correlation only; never closes the older trace. Requires taskKey." },
@@ -2275,6 +2276,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
           throw new Error(`Codex skill not found: ${name}`);
         }
       }
+      if (!isToolEnabled("roblox_mcp_status")) throw new Error("[provider-disabled] Roblox MCP skills are not enabled in this Bridge profile.");
       const roblox = await discoverRobloxSkills();
       const entry = roblox.skills.find((skill) => skill.name === name);
       if (!entry) {

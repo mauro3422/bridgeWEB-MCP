@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { getBridgeToolProfile, isToolEnabled, toolPortability } from "./tool-portability.js";
 import { RUNTIME_BOOT_ID } from "./runtime-identity.js";
 import { createBinaryFileToolModule } from "./tools/binary-file-tools.js";
 import { createLocalFileResourceRegistry, type LocalFileResourceRegistry } from "./local-resource-registry.js";
@@ -281,7 +282,7 @@ const toolUsageGuidance = new Map<string, BridgeToolUsageGuidance>([
     recovery: [{ code: "missing-capability", instruction: "Create or configure a Roblox Open Cloud API key with Assets Read/Write permission; never pass the secret as a tool argument." }],
   }],
   ["media_review_ingest", {
-    prerequisites: ["Provide exactly one source: a ChatGPT-authorized files parameter or an allowed localPath already present on MauroPrime. The default local path policy includes the user's Videos folder for recorded media. When transcribe=true, the full audio is sent once to Google for canonical recognition and bounded speech-aware groups are also sent for temporal anchors; use transcribe=false when external ASR is not intended."],
+    prerequisites: ["Provide exactly one source: a ChatGPT-authorized files parameter or an allowed localPath already present on the local host. The default local path policy includes the user's Videos folder for recorded media. When transcribe=true, the full audio is sent once to Google for canonical recognition and bounded speech-aware groups are also sent for temporal anchors; use transcribe=false when external ASR is not intended."],
     recovery: [
       { code: "source-file-unavailable", instruction: "For files, retry with the original conversation attachment while its temporary authorized download URL is still valid. For localPath, verify the exact allowed file path still exists and is readable." },
     ],
@@ -357,6 +358,7 @@ function toolMetadata(tool: BridgeToolSchema, moduleName: string, annotations: R
     ...(toolUsageGuidance.has(tool.name) ? { usage: toolUsageGuidance.get(tool.name) } : {}),
     mssrLifecycle: mssrLifecycleMetadata(tool, annotations),
     ...(tool.metadata ?? {}),
+    portability: toolPortability(tool.name) ?? { group: "unreviewed", portable: false, dependency: "Portability review required" },
   };
 }
 
@@ -714,7 +716,16 @@ const defaultToolModules: readonly BridgeToolModule[] = [
   bridgeWorkflowToolModule,
 ];
 
-let defaultToolCatalog: readonly BridgeToolSchema[] | undefined;
+const defaultToolCatalogs = new Map<string, readonly BridgeToolSchema[]>();
+
+function profileModules(modules: readonly BridgeToolModule[]): BridgeToolModule[] {
+  const profile = getBridgeToolProfile();
+  if (profile === "full") return [...modules];
+  return modules.map(module => {
+    const tools = module.tools.filter(tool => isToolEnabled(tool.name, profile));
+    return { ...module, tools, handlers: Object.fromEntries(tools.map(tool => [tool.name, module.handlers[tool.name]])) };
+  }).filter(module => module.tools.length > 0);
+}
 
 export type RegisteredToolAuditArgs = ToolAuditArgs & {
   days: number;
@@ -732,8 +743,13 @@ export function buildRegisteredToolAudit(tools: readonly BridgeToolSchema[], arg
 }
 
 export function getDefaultToolCatalog(): readonly BridgeToolSchema[] {
-  defaultToolCatalog ??= createToolRegistry(defaultToolModules).tools;
-  return defaultToolCatalog;
+  const profile = getBridgeToolProfile();
+  let catalog = defaultToolCatalogs.get(profile);
+  if (!catalog) {
+    catalog = createToolRegistry(profileModules(defaultToolModules)).tools;
+    defaultToolCatalogs.set(profile, catalog);
+  }
+  return catalog;
 }
 
 export function getDefaultToolAudit(args: RegisteredToolAuditArgs) {
@@ -749,5 +765,5 @@ export function createDefaultToolRegistry(options: {
     localResources,
     options.resourceLinksEnabled ?? localResources !== null,
   );
-  return createToolRegistry(defaultToolModules.map((module) => module.name === "binary-files" ? binaryModule : module));
+  return createToolRegistry(profileModules(defaultToolModules.map((module) => module.name === "binary-files" ? binaryModule : module)));
 }

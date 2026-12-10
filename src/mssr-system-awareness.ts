@@ -5,6 +5,7 @@ import {
   type MssrProviderTargetOperationalState,
 } from "@mauroprime/mssr";
 import { SERVER_VERSION } from "./config.js";
+import { isToolEnabled } from "./tool-portability.js";
 import {
   inspectRobloxStudioState,
   type RobloxStudioInstance,
@@ -254,7 +255,7 @@ function noticeForStatus(
 }
 
 export async function buildMssrSystemAwareness(input: SystemAwarenessInput): Promise<MssrSystemAwarenessResult> {
-  if (!isRobloxMssrRoute(input.intent, input.workflows)) return { notices: [] };
+  if (!isToolEnabled("roblox_mcp_status") || !isRobloxMssrRoute(input.intent, input.workflows)) return { notices: [] };
 
   const now = Date.now();
   if (cachedSnapshot && now - cachedSnapshot.capturedAtMs <= SNAPSHOT_TTL_MS) {

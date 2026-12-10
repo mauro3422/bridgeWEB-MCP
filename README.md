@@ -2,7 +2,7 @@
 
 MCP local para conectar un cliente MCP con un equipo autorizado, mediante OpenAI Secure MCP Tunnel o transporte stdio.
 
-**Primeros pasos para agentes:** [Agent quickstart](docs/AGENT_QUICKSTART.md) · [plantilla AGENTS.md](docs/templates/AGENTS.basic.md) · [catálogo de herramientas](TOOLS.md). La guía básica no presupone rutas, skills ni proveedores personales. La distribución portable todavía está en preparación.
+**Primeros pasos para agentes:** [Agent quickstart](docs/AGENT_QUICKSTART.md) · [plantilla AGENTS.md](docs/templates/AGENTS.basic.md) · [catálogo de herramientas](TOOLS.md). La guía básica no presupone rutas, skills ni proveedores personales. El perfil portátil está implementado como candidato: [perfiles y dependencias de herramientas](docs/TOOL_PORTABILITY.md). La distribución final y la instalación limpia todavía están en preparación.
 
 El objetivo es tener un puente local controlado por nosotros para operar filesystem, shell, Git, diagnosticos, reinicio seguro, metricas e inteligencia de codigo sin depender de un runner generico.
 

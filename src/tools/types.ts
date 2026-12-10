@@ -28,6 +28,7 @@ export type BridgeToolMetadata = {
   preferredTool?: string;
   usage?: BridgeToolUsageGuidance;
   mssrLifecycle?: BridgeMssrLifecycleMetadata;
+  portability?: { group: string; portable: boolean; dependency: string };
 };
 
 export type BridgeToolSchema = {

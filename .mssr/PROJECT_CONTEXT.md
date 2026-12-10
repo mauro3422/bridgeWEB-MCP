@@ -1,7 +1,9 @@
 # Bridge project context
 
 ## Architecture
-`bridge-mcp` is MauroPrime's host/adapter runtime for tools, project context, providers, observability, and supervision. HTTP/MCP is the ChatGPT Web path; Codex uses MSSR/local adapters. Portable MSSR owns routing, learning schemas, project-context selection and cross-host contracts; Bridge owns host, filesystem and runtime integration.
+`bridge-mcp` is a local host/adapter runtime for tools, project context, providers, observability, and supervision. HTTP/MCP is the ChatGPT Web path; Codex uses MSSR/local adapters. Portable MSSR owns routing, learning schemas, project-context selection and cross-host contracts; Bridge owns host, filesystem and runtime integration.
+
+The startup tool profile is explicit: `full` preserves compatibility; `portable` admits only reviewed provider-independent tools plus bundled MSSR. The exact per-tool contract is `src/tool-portability.ts`; disabled handlers are not registered, including for generic dispatch. Profiles are availability settings, not permission boundaries. See [tool portability](../docs/TOOL_PORTABILITY.md).
 
 HTTP supervision separates `BridgeCodeRoot` (package, `dist/http.js`, and self-release audits) from `ProjectRoot` (working directory and relative runtime/data). When omitted, `BridgeCodeRoot` defaults to `ProjectRoot`; see the indexed watchdog invariant.
 
