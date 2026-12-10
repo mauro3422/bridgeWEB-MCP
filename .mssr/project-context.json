@@ -687,7 +687,7 @@
         "conflicting-evidence"
       ],
       "required": false,
-      "priority": 44,
+      "priority": 90,
       "maxChars": 1200
     },
     {
