@@ -1,10 +1,11 @@
 import path from "node:path";
+import { configuredProviderPath } from "../tool-portability.js";
 import {pathToFileURL} from "node:url";
 import type {BridgeToolModule} from "./types.js";
 import {resolveToolPath} from "./shared/process.js";
 import {blenderGeometrySchemas} from "./blender-geometry-proxy-schemas.js";
 
-const root=()=>path.resolve(process.env.MAURO_BLENDER_MCP_ROOT||"D:/Dev/blender-mcp");
+const root=()=>configuredProviderPath("BRIDGE_BLENDER_MCP_ROOT", "D:/Dev/blender-mcp", "MAURO_BLENDER_MCP_ROOT");
 const reads=["expectedBlendFile","baselineBlendFile","acceptedBlendFile","candidateBlendFile"];
 const writes=["outputBlendFile"];
 function checkedPath(v:unknown, access:"read"|"write"):string {

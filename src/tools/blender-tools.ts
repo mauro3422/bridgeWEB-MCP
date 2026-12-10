@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { configuredProviderPath } from "../tool-portability.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import net from "node:net";
@@ -28,7 +29,7 @@ const REVIEW_VIEW_NAMES = [
 ] as const;
 
 function blenderExecutable(): string {
-  return path.resolve(process.env.BRIDGE_BLENDER_EXE || DEFAULT_BLENDER_EXE);
+  return configuredProviderPath("BRIDGE_BLENDER_EXE", DEFAULT_BLENDER_EXE);
 }
 
 function bridgeIntegrationPath(fileName: string): string {

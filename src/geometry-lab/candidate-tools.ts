@@ -1,5 +1,6 @@
 // Canonical Blender owner adapter. Deployment chooses trusted root/build, never a tool argument.
 import path from "node:path";
+import { configuredProviderPath, getBridgeToolProfile } from "../tool-portability.js";
 import {pathToFileURL} from "node:url";
 import {createTopologyWorkflow} from "./topology-workflow.js";
 import {createAssemblyWorkflow} from "./assembly-workflow.js";
@@ -10,8 +11,8 @@ import {TOPOLOGY_EDITOR_URI,TOPOLOGY_EDITOR_HTML} from "./topology-editor.js";
 import {REVIEW_URI,REVIEW_HTML} from "./review-viewer.js";
 import {ASSEMBLY_EDITOR_URI,ASSEMBLY_EDITOR_HTML} from "./assembly-editor.js";
 import type {BridgeToolModule,BridgeToolHandler} from "../tools/types.js";
-const ownerRoot=()=>path.resolve(process.env.MAURO_BLENDER_MCP_ROOT||"D:/Dev/blender-mcp");
-const ownerDist=()=>path.resolve(process.env.MAURO_GEOMETRY_OWNER_DIST||path.join(ownerRoot(),"dist"));
+const ownerRoot=()=>configuredProviderPath("BRIDGE_BLENDER_MCP_ROOT", "D:/Dev/blender-mcp", "MAURO_BLENDER_MCP_ROOT");
+const ownerDist=()=>getBridgeToolProfile()==="portable"?path.join(ownerRoot(),"dist"):path.resolve(process.env.MAURO_GEOMETRY_OWNER_DIST||path.join(ownerRoot(),"dist"));
 async function ownerTool(moduleName:string,exportName:string,args:Record<string,unknown>){
  const m=await import(pathToFileURL(path.join(ownerDist(),"src/tools",moduleName+".js")).href),t=m[exportName];
  if(!t||typeof t.handler!=="function")throw Error("Canonical Blender owner unavailable");

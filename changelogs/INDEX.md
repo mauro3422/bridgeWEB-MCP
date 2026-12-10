@@ -3,6 +3,7 @@
 Versioned release notes are the canonical change-history surface for MSSR debugging, maintenance, and persistence checks.
 
 ## Current releases
+- [0.6.211](0.6.211.md) - Explicit opt-in provider groups for portable installations (source candidate).
 - [0.6.210](0.6.210.md) - Explicit portable tool profile, provider isolation and neutral Git destination (source candidate).
 - [0.6.209](0.6.209.md) - G-Code Workspace V3 visual provenance (local scoped candidate).
 - [0.6.208](0.6.208.md) - G-Code Workspace V2 compact SVG chrome (local scoped candidate).

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { configuredProviderPath } from "../tool-portability.js";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import type { BridgeToolModule } from "./types.js";
@@ -7,7 +8,7 @@ import { resolveToolPath } from "./shared/process.js";
 // Explicit bridge adapters for audited standalone Blender MCP operations.
 // The tool implementation remains owned by blender-mcp, not copied into Bridge.
 // Fail closed when the standalone build is unavailable.
-const standaloneRoot = () => path.resolve(process.env.MAURO_BLENDER_MCP_ROOT || "D:/Dev/blender-mcp");
+const standaloneRoot = () => configuredProviderPath("BRIDGE_BLENDER_MCP_ROOT", "D:/Dev/blender-mcp", "MAURO_BLENDER_MCP_ROOT");
 const standaloneTool = async (moduleName: string, exportName: string) => {
   const modulePath = path.join(standaloneRoot(), "dist", "src", "tools", moduleName + ".js");
   const mod = await import(pathToFileURL(modulePath).href);

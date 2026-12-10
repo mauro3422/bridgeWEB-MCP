@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { configuredProviderPath } from "../tool-portability.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -109,12 +110,12 @@ async function query(config:Config,method:Method,parameters:Record<string,unknow
         }else{abort("Unexpected ContentNotes protocol sequence.");break;}
       }
     });
-    send({jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-06-18",capabilities:{},clientInfo:{name:"mauroprime-bridge",version:"stab02"}}});
+    send({jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-06-18",capabilities:{},clientInfo:{name:"bridge-mcp",version:"stab02"}}});
   });
 }
 
 /** Config is an internal dependency injection point for isolated tests, not MCP input. */
-export function createContentNotesToolModule(config:Config=PRODUCTION):BridgeToolModule{
+export function createContentNotesToolModule(config?:Config):BridgeToolModule{
   let active=0;
   const tools:BridgeToolSchema[]=methods.map(m=>({
     name:"contentnotes_"+m,description:schemas[m].description,
@@ -127,7 +128,7 @@ export function createContentNotesToolModule(config:Config=PRODUCTION):BridgeToo
     const {traceId:_,...input}=parsed.data;
     if(active>=MAX_IN_FLIGHT)throw new Error("ContentNotes query capacity reached.");
     active++;
-    try{return await query(config,m,input);}finally{active--;}
+    try{return await query(config ?? { executable: configuredProviderPath("BRIDGE_CONTENTNOTES_EXE", PRODUCTION.executable), workspace: configuredProviderPath("BRIDGE_CONTENTNOTES_WORKSPACE", PRODUCTION.workspace), timeoutMs: PRODUCTION.timeoutMs },m,input);}finally{active--;}
   }]));
   return {name:"contentnotes-mcp",tools,handlers};
 }

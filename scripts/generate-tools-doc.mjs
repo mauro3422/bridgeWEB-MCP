@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { createDefaultToolRegistry } from "../dist/tool-registry.js";
 import { SERVER_NAME, SERVER_VERSION } from "../dist/config.js";
+import { providerRequirements } from "../dist/tool-portability.js";
 
 const CHECK_MODE = process.argv.includes("--check");
 const OUT_PATH = "TOOLS.md";
@@ -53,7 +54,7 @@ function metadataLine(tool) {
     metadata.role ? `role=${metadata.role}` : null,
     metadata.family ? `family=${metadata.family}` : null,
     metadata.lifecycle ? `lifecycle=${metadata.lifecycle}` : null,
-    metadata.portability ? `profile=${metadata.portability.portable ? "portable+full" : "full-only"} · dependency=${metadata.portability.group}` : null,
+    metadata.portability ? `profile=${metadata.portability.portable ? "portable+full" : Object.hasOwn(providerRequirements, metadata.portability.group) ? "optional+full" : "full-only"} · dependency=${metadata.portability.group}` : null,
     metadata.aliasOf ? `aliasOf=${metadata.aliasOf}` : null,
     metadata.preferredTool ? `preferred=${metadata.preferredTool}` : null,
   ].filter(Boolean);

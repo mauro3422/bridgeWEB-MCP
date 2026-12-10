@@ -7,6 +7,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { z } from "zod";
 import type { BridgeToolModule } from "./types.js";
 
+import { configuredProviderPath, getBridgeToolProfile } from "../tool-portability.js";
 const DEFAULT_SERVER = "D:\\Dev\\bambu-studio-mcp\\server.py";
 const RECONNECT_CONFIRMATION = "RECONNECT_BAMBU_PROVIDER";
 const DRAIN_TIMEOUT_MS = 10_000;
@@ -50,6 +51,11 @@ function isWithin(root: string, candidate: string): boolean {
 }
 
 function serverPath(): string {
+  if (getBridgeToolProfile() === "portable") {
+    const configured = configuredProviderPath("BRIDGE_BAMBU_MCP_SERVER_PATH", DEFAULT_SERVER);
+    if (path.extname(configured).toLowerCase() !== ".py") throw new Error("Configured Bambu entry must be a Python file.");
+    return configured;
+  }
   const entry = path.resolve(process.env.BRIDGE_BAMBU_MCP_SERVER_PATH || DEFAULT_SERVER);
   const productionAllowlist = path.resolve(DEFAULT_SERVER);
   const testFixture = process.env.NODE_ENV === "test" && isWithin(os.tmpdir(), entry);
@@ -82,6 +88,10 @@ async function withTimeout<T>(operation: Promise<T>, timeoutMs: number, message:
 }
 
 async function sourceFingerprint(entry = serverPath()): Promise<string> {
+  if (getBridgeToolProfile() === "portable") {
+    const real = await fs.realpath(entry).catch(() => null);
+    if (!real || path.relative(entry, real) !== "") throw new Error("Configured Bambu entry missing or redirected.");
+  }
   const stat = await fs.stat(entry).catch(() => null);
   if (!stat?.isFile()) throw new Error("Allowlisted standalone Bambu MCP server was not found.");
   // The provider imports sibling bambu_*.py modules. Hashing only the entry
@@ -141,7 +151,7 @@ async function createLink(nextGeneration: number): Promise<Link> {
   const before = await sourceFingerprint(entry);
   const python = process.env.BRIDGE_BAMBU_MCP_PYTHON || "python";
   const transport = new StdioClientTransport({ command: python, args: [entry], stderr: "pipe" });
-  const client = new Client({ name: "MauroPrime-Bridge-Bambu-Client", version: "1.0.0" }, { capabilities: {} });
+  const client = new Client({ name: "Bridge-Bambu-Client", version: "1.0.0" }, { capabilities: {} });
   try {
     const timeoutMs = providerStartTimeoutMs();
     await withTimeout(client.connect(transport), timeoutMs, "Standalone Bambu MCP initialize timed out.");

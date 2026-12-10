@@ -7,7 +7,7 @@ Bridge MCP has a single codebase with two startup profiles selected by the host,
 | Profile | Tools | Purpose |
 | --- | ---: | --- |
 | full (compatibility default) | 264 | Existing installations; preserves the complete catalog and provider adapters. |
-| portable | 161 | New independent installations; external application providers and installation-specific operations are not registered. |
+| portable | 161 baseline, up to 245 | New independent installations; only explicitly selected optional providers are added. |
 
 The portable profile does **not** require a source checkout of any other MCP for ordinary Bridge operations. MSSR remains a required bundled package (0.2.162); it is not a remotely connected MCP. Git, Python, Windows operations, client file transfer and MCP Apps still require their respective host programs/platform/client features. The profile is not a security sandbox: ordinary tool authorization, path policy, approval, and operating-system security continue to apply.
 
@@ -22,6 +22,34 @@ npm run start:http
 ```
 
 Use paths that actually exist on the new host. To use stdio, configure the same environment for the MCP client and run the stdio entry point instead. The default HTTP endpoint remains loopback-only. Set up the user's own tunnel/watchdog separately when needed. If allowed roots are omitted, the portable profile uses only its working directory, with no automatic personal read-only roots. Do not disable path security for convenience. Restart/reconnect the selected instance when changing the profile; the full profile remains the backward-compatible default for existing installations.
+
+## Optional provider configuration (0.6.211)
+
+Select known provider groups before starting the process, for example:
+
+```powershell
+$env:BRIDGE_MCP_TOOL_PROFILE = "portable"
+$env:BRIDGE_MCP_PROVIDERS = "blender,godot"
+$env:BRIDGE_BLENDER_EXE = "C:\Apps\Blender\blender.exe"
+$env:BRIDGE_BLENDER_MCP_ROOT = "C:\Work\blender-mcp"
+npm run start:http
+```
+
+The paths are illustrative: configure the actual, trusted installation. Startup selection is comma-separated, case-sensitive, and deduplicated; missing or malformed configuration rejects registration. Empty selection retains 161 tools. Configuration alone does not prove that a provider is installed, ready or compatible.
+
+| Provider group | Added tools | Host configuration |
+| --- | ---: | --- |
+| blender | 46 | `BRIDGE_BLENDER_EXE`, `BRIDGE_BLENDER_MCP_ROOT` (compiled standalone MCP); optional legacy aliases only in full. |
+| godot | 8 | Existing loopback Godot provider protocol and explicit editor target. |
+| roblox | 10 | `ROBLOX_STUDIO_MCP_EXE`; Open Cloud operations need separate credentials/authorization. |
+| bambu | 4 | `BRIDGE_BAMBU_MCP_SERVER_PATH` (absolute trusted .py file); `BRIDGE_BAMBU_MCP_PYTHON` optional. |
+| tablet-whiteboard | 7 | `TABLET_WHITEBOARD_URL` private HTTP origin; existing origin allowlist still applies. |
+| contentnotes | 5 | `BRIDGE_CONTENTNOTES_EXE`, `BRIDGE_CONTENTNOTES_WORKSPACE`; existing provider version/identity checks apply. |
+| remote-node | 4 | `BRIDGE_REMOTE_NODES_FILE`; pinned host keys and configured node IDs remain mandatory. |
+
+All executable/config paths listed above must be absolute. No provider starts merely because it is selected. The user who controls the host must trust the configured provider code. Settings are process environment, not callable tool arguments; do not put credentials into examples or logs. The legacy full profile remains unchanged in catalog coverage and ignores this optional selection. Portable refuses QuietDesk, Jev, specialized media and full release QA groups until those integrations are independently portable. The complete catalog labels these as full-only, configurable groups as optional+full, and baseline tools as portable+full.
+
+Use `bridge_health` with `check: "catalog"` for selected group names, then the provider's own status/preflight to verify readiness. Changes require a fresh process and client catalog refresh.
 
 ## Complete catalog classification
 
@@ -51,9 +79,9 @@ The canonical per-tool inventory is [src/tool-portability.ts](../src/tool-portab
 
 ## Hidden dependencies and retained boundaries
 
-- Portable registration removes both tool schema and handler. Generic query/action wrappers use only that active registry. No provider discovery, direct invocation, or wrapper escape for disabled tools. This does not constrain arbitrary user-authorized terminal commands.
-- MSSR skips Roblox skill discovery, awareness and explicit/automatic Roblox skill loading in portable mode. Existing local skills remain optional; personal first-party skill wording and package naming require a separate MSSR-owner cleanup.
-- Local Geometry Lab review, draft, snapshot and approval operations remain; topology/assembly preparation that invokes the separate Blender owner is full-only. Local G-code viewing consumes an existing valid snapshot, not the printer provider.
+- Portable registration removes both tool schema and handler for unselected providers. Generic query/action wrappers use only that active registry. No provider discovery, direct invocation, or wrapper escape for disabled tools. This does not constrain arbitrary user-authorized terminal commands.
+- MSSR skips Roblox skill discovery, awareness and explicit/automatic Roblox skill loading unless Roblox is explicitly selected (or full profile). Existing local skills remain optional; personal first-party skill wording and package naming require a separate MSSR-owner cleanup.
+- Local Geometry Lab review, draft, snapshot and approval operations remain; topology/assembly preparation that invokes the separate Blender owner requires the Blender group. Local G-code viewing consumes an existing valid snapshot, not the printer provider.
 - Existing Godot scene/config write protection remains fail-closed; an existing Godot scene/config that needs editor-state proof cannot be modified through generic file writers without the required evidence. Do not bypass that guard with shell writes. A verified provider-free offline Godot editing workflow is future work.
 - Global workflow guides are not implicitly loaded in portable mode; a project-local guide is selected only if all declared recommended tools are enabled. The neutral quickstart and AGENTS template are the initial guide. Curated portable global guides are a later improvement.
 - Git remote setup requires an explicit user-authorized repoUrl in both profiles. No personal repository fallback.

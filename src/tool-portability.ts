@@ -1,6 +1,8 @@
 /** Explicit per-tool portability contract. New tools require a reviewed entry.
  * This is an availability profile, NOT a sandbox or permission boundary.
  */
+import path from "node:path";
+import { isIP } from "node:net";
 export type BridgeToolProfile = "full" | "portable";
 export type ToolPortability = { group: string; portable: boolean; dependency: string };
 export function getBridgeToolProfile(env: NodeJS.ProcessEnv = process.env): BridgeToolProfile {
@@ -38,6 +40,51 @@ for (const [group, portable, dependency, names] of groups) {
 }
 export function toolPortability(name: string): ToolPortability | undefined { return inventory.get(name); }
 export function toolPortabilityInventory(): ReadonlyMap<string, ToolPortability> { return new Map(inventory); }
+// Optional provider selection is an installation setting, never a tool argument.
+export const providerRequirements = {
+  blender: ["BRIDGE_BLENDER_EXE", "BRIDGE_BLENDER_MCP_ROOT"],
+  bambu: ["BRIDGE_BAMBU_MCP_SERVER_PATH"],
+  contentnotes: ["BRIDGE_CONTENTNOTES_EXE", "BRIDGE_CONTENTNOTES_WORKSPACE"],
+  roblox: ["ROBLOX_STUDIO_MCP_EXE"],
+  "remote-node": ["BRIDGE_REMOTE_NODES_FILE"],
+  "tablet-whiteboard": ["TABLET_WHITEBOARD_URL"],
+  godot: [],
+} as const;
+export type OptionalProvider = keyof typeof providerRequirements;
+export function enabledProviderGroups(env: NodeJS.ProcessEnv = process.env): OptionalProvider[] {
+  if (getBridgeToolProfile(env) === "full") return [];
+  const values = (env.BRIDGE_MCP_PROVIDERS || "").split(",").map(v => v.trim()).filter(Boolean);
+  const selected = [...new Set(values)].sort();
+  for (const name of selected) {
+    if (!Object.hasOwn(providerRequirements, name)) throw new Error("Unknown or not yet portable provider group: " + name);
+    for (const key of providerRequirements[name as OptionalProvider]) {
+      const value = env[key]?.trim();
+      if (!value) throw new Error("Provider " + name + " requires " + key);
+      if (key === "TABLET_WHITEBOARD_URL") {
+        const url = new URL(value);
+        const host = url.hostname.replace(/^\[|\]$/g, "");
+        const privateHost = host === "localhost" || host === "::1" || (isIP(host) === 4 && (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)));
+        if (url.protocol !== "http:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !privateHost) throw new Error("TABLET_WHITEBOARD_URL must be a private HTTP origin without credentials");
+      } else if (!path.isAbsolute(value)) throw new Error(key + " must be an absolute path");
+    }
+  }
+  return selected as OptionalProvider[];
+}
+export function getProviderSelection(env: NodeJS.ProcessEnv = process.env) {
+  const profile = getBridgeToolProfile(env);
+  const selected = enabledProviderGroups(env);
+  return { profile, selected, available: Object.keys(providerRequirements).sort(), readiness: "not-probed" as const };
+}
+export function configuredProviderPath(key: string, legacyDefault: string, legacyAlias?: string): string {
+  if (getBridgeToolProfile() === "portable") {
+    const value = process.env[key]?.trim();
+    if (!value || !path.isAbsolute(value)) throw new Error(key + " must be an explicit absolute path in portable mode");
+    return path.resolve(value);
+  }
+  return path.resolve(process.env[key]?.trim() || (legacyAlias && process.env[legacyAlias]?.trim()) || legacyDefault);
+}
 export function isToolEnabled(name: string, profile = getBridgeToolProfile()): boolean {
-  return profile === "full" || inventory.get(name)?.portable === true;
+  if (profile === "full") return true;
+  const entry = inventory.get(name);
+  return entry?.portable === true || (!!entry && enabledProviderGroups().includes(entry.group as OptionalProvider));
 }

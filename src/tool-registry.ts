@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getBridgeToolProfile, isToolEnabled, toolPortability } from "./tool-portability.js";
+import { getBridgeToolProfile, enabledProviderGroups, isToolEnabled, toolPortability } from "./tool-portability.js";
 import { RUNTIME_BOOT_ID } from "./runtime-identity.js";
 import { createBinaryFileToolModule } from "./tools/binary-file-tools.js";
 import { createLocalFileResourceRegistry, type LocalFileResourceRegistry } from "./local-resource-registry.js";
@@ -721,6 +721,7 @@ const defaultToolCatalogs = new Map<string, readonly BridgeToolSchema[]>();
 function profileModules(modules: readonly BridgeToolModule[]): BridgeToolModule[] {
   const profile = getBridgeToolProfile();
   if (profile === "full") return [...modules];
+  enabledProviderGroups(); // validate installation configuration even before filtering
   return modules.map(module => {
     const tools = module.tools.filter(tool => isToolEnabled(tool.name, profile));
     return { ...module, tools, handlers: Object.fromEntries(tools.map(tool => [tool.name, module.handlers[tool.name]])) };
@@ -744,10 +745,11 @@ export function buildRegisteredToolAudit(tools: readonly BridgeToolSchema[], arg
 
 export function getDefaultToolCatalog(): readonly BridgeToolSchema[] {
   const profile = getBridgeToolProfile();
-  let catalog = defaultToolCatalogs.get(profile);
+  const key = JSON.stringify([profile, enabledProviderGroups()]);
+  let catalog = defaultToolCatalogs.get(key);
   if (!catalog) {
     catalog = createToolRegistry(profileModules(defaultToolModules)).tools;
-    defaultToolCatalogs.set(profile, catalog);
+    defaultToolCatalogs.set(key, catalog);
   }
   return catalog;
 }

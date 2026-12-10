@@ -10,7 +10,7 @@ import {
   SERVER_VERSION,
 } from "../config.js";
 import { RUNTIME_BOOT_ID } from "../runtime-identity.js";
-import { getBridgeToolProfile } from "../tool-portability.js";
+import { getBridgeToolProfile, getProviderSelection } from "../tool-portability.js";
 import type { BridgeToolCallContext, BridgeToolModule } from "./types.js";
 import { fileExists, resolveToolPath, runShellCommand, summarizeCommand, tailText } from "./shared/process.js";
 import { gitStatus } from "./git-tools.js";
@@ -232,6 +232,7 @@ async function getRuntimeToolCatalog() {
       available: true,
       runtimeBootId: RUNTIME_BOOT_ID,
       profile: getBridgeToolProfile(),
+      providers: getProviderSelection(),
       count: names.length,
       hash,
       modules: registry.modules,

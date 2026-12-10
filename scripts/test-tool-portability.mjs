@@ -17,6 +17,7 @@ const codeHome = path.join(temp, "codex");
 const saved = { ...process.env };
 const env = {
   BRIDGE_MCP_TOOL_PROFILE: "portable",
+  BRIDGE_MCP_PROVIDERS: "",
   BRIDGE_MCP_ALLOWED_ROOTS: [workspace, temp, repo].join(path.delimiter),
   BRIDGE_MCP_PATH_POLICY_DISABLED: "0",
   CODEX_HOME: codeHome,
@@ -56,7 +57,7 @@ try {
   await fs.mkdir(codeHome, { recursive: true });
   execFileSync("git", ["init", "-q", workspace], { stdio: "ignore" });
   const { createDefaultToolRegistry, getDefaultToolCatalog } = await moduleAt("tool-registry.js");
-  const { toolPortabilityInventory, toolPortability, getBridgeToolProfile, isToolEnabled } = await moduleAt("tool-portability.js");
+  const { toolPortabilityInventory, toolPortability, getBridgeToolProfile, isToolEnabled, enabledProviderGroups, providerRequirements, configuredProviderPath } = await moduleAt("tool-portability.js");
   const { getPathPolicy } = await moduleAt("tools/shared/path.js");
   const inventory = toolPortabilityInventory();
   process.env.BRIDGE_MCP_TOOL_PROFILE = "full";
@@ -81,6 +82,31 @@ try {
     assert.deepEqual(t.metadata.portability, toolPortability(t.name));
   }
   ok("portable profile matches explicit allowlist; contracts preserved; unknown tools fail closed");
+  const optInKeys = { BRIDGE_BLENDER_MCP_ROOT: path.join(temp,"blender-owner"), BRIDGE_BAMBU_MCP_SERVER_PATH: path.join(temp,"bambu","server.py"), BRIDGE_CONTENTNOTES_EXE: path.join(temp,"notes.exe"), BRIDGE_CONTENTNOTES_WORKSPACE: path.join(temp,"notes.json"), TABLET_WHITEBOARD_URL: "http://127.0.0.1:8787" };
+  Object.assign(process.env,optInKeys);
+  for(const group of Object.keys(providerRequirements)){
+    process.env.BRIDGE_MCP_PROVIDERS=group;
+    const wanted=[...inventory].filter(([,v])=>v.portable||v.group===group).map(([n])=>n).sort();
+    assert.deepEqual(names(createDefaultToolRegistry({localResources:null}).tools),wanted);
+    assert.deepEqual(names(getDefaultToolCatalog()),wanted);
+    assert.deepEqual(enabledProviderGroups(),[group]);
+  }
+  process.env.BRIDGE_MCP_PROVIDERS="godot,blender,blender";
+  assert.deepEqual(enabledProviderGroups(),["blender","godot"]);
+  assert.deepEqual(names(getDefaultToolCatalog()),[...inventory].filter(([,v])=>v.portable||["blender","godot"].includes(v.group)).map(([n])=>n).sort());
+  assert.equal(configuredProviderPath("BRIDGE_BLENDER_MCP_ROOT","D:/Dev/blender-mcp"),optInKeys.BRIDGE_BLENDER_MCP_ROOT);
+  for(const name of ["quietdesk","jev","media-service","bridge-release","typo"]){
+    process.env.BRIDGE_MCP_PROVIDERS=name;
+    assert.throws(()=>createDefaultToolRegistry({localResources:null}),/Unknown or not yet portable/);
+  }
+  assert.throws(()=>enabledProviderGroups({BRIDGE_MCP_TOOL_PROFILE:"portable",BRIDGE_MCP_PROVIDERS:"bambu"}),/requires BRIDGE_BAMBU/);
+  assert.throws(()=>enabledProviderGroups({BRIDGE_MCP_TOOL_PROFILE:"portable",BRIDGE_MCP_PROVIDERS:"bambu",BRIDGE_BAMBU_MCP_SERVER_PATH:"relative.py"}),/absolute path/);
+  for(const url of ["https://127.0.0.1","http://10.evil.com","http://example.com","http://user:pass@127.0.0.1","http://127.0.0.1/api"]){
+    assert.throws(()=>enabledProviderGroups({BRIDGE_MCP_TOOL_PROFILE:"portable",BRIDGE_MCP_PROVIDERS:"tablet-whiteboard",TABLET_WHITEBOARD_URL:url}),/private HTTP origin/);
+  }
+  process.env.BRIDGE_MCP_PROVIDERS="";
+  assert.deepEqual(names(getDefaultToolCatalog()),expected);
+  ok("seven opt-in provider groups, combined selections, cache isolation, and invalid configuration rejection");
   for (const target of excluded) {
     await assert.rejects(portable.call(target, {}), /Unknown modular tool/);
     await assert.rejects(portable.call("bridge_tool_query", { toolName: target, arguments: {} }), /Unknown modular tool/);
