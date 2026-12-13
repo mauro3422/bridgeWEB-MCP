@@ -109,6 +109,56 @@ try {
     "Once healed, recovery must cease to be available.",
   );
 
+  // A shared authority can have unrelated historical optional sections over budget.
+  // Emergency recovery may shrink only the selected core, never grow or rewrite a sibling.
+  const sharedRoot = path.join(sandbox, "shared-authority");
+  const sharedDir = path.join(sharedRoot, ".mssr");
+  const sharedTarget = path.join(sharedDir, "PROJECT_CONTEXT.md");
+  const siblingText = "## Architecture\n" + "Z".repeat(300) + "\n";
+  const sharedText = huge + "\n" + siblingText;
+  const sharedManifest = { ...manifest, modules: [{
+    id: "project-architecture", kind: "context", description: "Optional sibling",
+    source: { path: ".mssr/PROJECT_CONTEXT.md", sections: ["## Architecture"] },
+    required: false, maxChars: 200,
+  }] };
+  await fs.mkdir(sharedDir, { recursive: true });
+  await fs.writeFile(sharedTarget, sharedText);
+  await fs.writeFile(path.join(sharedDir, "project-context.json"), JSON.stringify(sharedManifest));
+  const sharedArgs = { projectRoot: sharedRoot, heading: "## Identity", content: "Compact identity.", expectedSha256: hash(sharedText) };
+  assert.match((await callFresh("project_context_load", { projectRoot: sharedRoot, includeGuides: false })).error, /exceeds \d+ bytes/);
+  await assert.rejects(() => projectContextToolModule.handlers.project_context_recover_core({
+    ...sharedArgs, content: "Compact identity.\n## Architecture\nChanged sibling.",
+  }), /heading|materialize|regressing|budget/i);
+  assert.equal(await fs.readFile(sharedTarget, "utf8"), sharedText);
+  const sharedFixed = await callFresh("project_context_recover_core", sharedArgs);
+  assert.equal(sharedFixed.recovered, true, JSON.stringify(sharedFixed));
+  assert.ok(sharedFixed.afterBytes < 200);
+  const sharedReadback = await fs.readFile(sharedTarget, "utf8");
+  assert.equal(sharedReadback.slice(sharedReadback.indexOf("## Architecture")), siblingText);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(sharedDir, "project-context.json"), "utf8")), sharedManifest);
+  assert.equal((await callFresh("project_context_load", { projectRoot: sharedRoot, includeGuides: false })).error, undefined);
+  // A second oversized core is not an optional sibling and must remain a blocker.
+  const twoCoreRoot = path.join(sandbox, "two-core-authority");
+  const twoCoreDir = path.join(twoCoreRoot, ".mssr");
+  await fs.mkdir(twoCoreDir, { recursive: true });
+  await fs.writeFile(path.join(twoCoreDir, "PROJECT_CONTEXT.md"), sharedText);
+  await fs.writeFile(path.join(twoCoreDir, "project-context.json"), JSON.stringify({
+    ...manifest, core: [...manifest.core, ...sharedManifest.modules.map(({ required, ...entry }) => entry)],
+  }));
+  await assert.rejects(() => projectContextToolModule.handlers.project_context_recover_core({
+    ...sharedArgs, projectRoot: twoCoreRoot,
+  }), /regressing|budget/i);
+  assert.equal(await fs.readFile(path.join(twoCoreDir, "PROJECT_CONTEXT.md"), "utf8"), sharedText);
+  // Required non-core entries cannot use the optional-sibling exception.
+  await fs.writeFile(path.join(twoCoreDir, "project-context.json"), JSON.stringify({
+    ...sharedManifest, modules: sharedManifest.modules.map(entry => ({ ...entry, required: true })),
+  }));
+  await assert.rejects(() => projectContextToolModule.handlers.project_context_recover_core({
+    ...sharedArgs, projectRoot: twoCoreRoot,
+  }), /regressing|budget/i);
+  assert.equal(await fs.readFile(path.join(twoCoreDir, "PROJECT_CONTEXT.md"), "utf8"), sharedText);
+  console.log("Shared-authority recovery PASS: exact oversized sibling retained, injected heading, second core and required sibling rejected.");
+
   // Ordinary updates in a healthy project are still permitted by the writer.
   const accepted = await updateProjectContextSection({
     projectRoot, kind: "context", heading: "## Identity",
