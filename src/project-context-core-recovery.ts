@@ -88,7 +88,27 @@ export async function recoverOversizedProjectContextCore(input: {
   }
   const forecast = await preflightMssrProjectContextWrite({ projectRoot, targetPath: target, nextText: proposed.text });
   const nextEntry = forecast.affectedEntries.find((entry) => entry.entryId === core.id);
-  if (!forecast.contractValid || !nextEntry || nextEntry.selectedBytes >= beforeBytes || nextEntry.selectedBytes > budget || (whole && forecast.affectedEntries.length !== 1)) {
+  // An emergency repair may leave an already oversized optional sibling unchanged.
+  // Require exact selected-text equality and keep all other preflight gates.
+  const unchangedOversizedSiblings = !whole
+    && forecast.manifestStatus === "loaded"
+    && forecast.growthBlockedEntries.length === 0
+    && forecast.physicalSources.length === 0
+    && forecast.affectedEntries.every((evaluation) => {
+      if (!evaluation.exceeded) return true;
+      if (evaluation.core || evaluation.entryId === core.id) return false;
+      const sibling = found.manifest.modules.find((entry) => entry.id === evaluation.entryId);
+      if (!sibling || sibling.required === true || sibling.source.path.replace(/\\/g, "/") !== rel
+        || sibling.source.sections?.length !== 1
+        || sibling.source.sections[0] === input.heading
+        || sibling.segments?.length || sibling.references?.length) return false;
+      const previous = extractProjectContextSections(existing, sibling.source.sections);
+      const next = extractProjectContextSections(proposed.text, sibling.source.sections);
+      return previous === next && Buffer.byteLength(previous, "utf8") === evaluation.selectedBytes;
+    });
+  if ((!forecast.contractValid && !unchangedOversizedSiblings) || !nextEntry
+    || nextEntry.selectedBytes >= beforeBytes || nextEntry.selectedBytes > budget
+    || (whole && forecast.affectedEntries.length !== 1)) {
     throw new Error("Recovery must shrink the selected core below its declared budget without regressing any other entry.");
   }
 

@@ -16,6 +16,10 @@ npm run build
 
 Confirm that this checkout contains `scripts/start-portable.mjs`. Older published revisions may predate the portable profile.
 
+## What installation does
+
+Install Node.js 24 or newer and Git first. npm ci installs the locked dependencies, including MSSR; npm run build compiles TypeScript. The legacy install-bridge-watchdog-task.ps1 only registers an existing watchdog for startup and is not a fresh-machine installer. It is not needed for the portable branch. The portable profile controls local workspace and runtime paths independently of the checkout.
+
 ## Configure your own host
 
 Create separate directories outside the code checkout for the workspace and runtime data. Choose your own paths. Save the profile outside all three directories. Example for PowerShell:
@@ -44,3 +48,7 @@ Choose a free port if 3001 is in use. In a second terminal check `http://127.0.0
 The portable profile defaults to 161 tools. Optional providers are selected explicitly, using [host profile](HOST_PROFILE.md) and [tool portability](TOOL_PORTABILITY.md). Provider readiness is separate from catalog availability. The launcher is not an OS sandbox: only authorize trusted agents, projects, terminal commands and provider code.
 
 For agents, use [Agent quickstart](AGENT_QUICKSTART.md) and [First project](FIRST_PROJECT.md). Repository-maintainer instructions and historical examples are not configuration for another computer. Start from your own project instructions and paths. Public source visibility does not by itself grant a redistribution license.
+
+## Codex local, ChatGPT Web and dots
+
+For Codex running on the same machine, prefer its native filesystem, terminal and direct application MCPs. If you need Bridge tools in Codex, register the portable launcher as a local stdio MCP using absolute paths to node, scripts/start-portable.mjs and the local profile, followed by stdio. No tunnel is needed for this local connection. For remote ChatGPT clients, start portable HTTP and configure an independent authorized Secure MCP Tunnel and connector against your own loopback endpoint. A dot can use that connection only when its host supports and has access to the configured connector. Tunnel credentials, profile and automatic startup are separate operator-owned setup; do not copy the maintainer environment or expose an unauthenticated HTTP endpoint.
