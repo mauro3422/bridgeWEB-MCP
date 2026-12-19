@@ -603,7 +603,7 @@ export function hasObservedToolCall(callKey: string): boolean {
   if (recentToolMetricOverlay.some((event) => event.callKey === callKey)) return true;
   const database = getDb();
   if (!database) return false;
-  return Boolean(database.prepare("SELECT id FROM tool_calls WHERE call_key = ? LIMIT 1").get(callKey));
+  return Boolean(database.prepare("SELECT id FROM tool_calls WHERE call_key = ? AND call_key IS NOT NULL AND call_key <> 'unknown' LIMIT 1").get(callKey));
 }
 
 export function resolveObservedSessionTrace(sessionKey: string): string | undefined {
