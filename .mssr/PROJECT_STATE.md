@@ -98,7 +98,7 @@ Source candidate 0.6.216: concurrent telemetry and fresh source clone verified; 
 Checklist pendiente:
 - [x] Clasificar diffs y propietarios concurrentes en ambos repositorios; excluir runtime, secretos y datos.
 - [x] Ejecutar regresiones, check/build Bridge y gate MSSR; revisar Sala/Dot.
-- [ ] Consolidar commits coherentes y push autorizado a ramas actuales, verificar origin.
+- [x] Consolidar commits coherentes y push autorizado a ramas actuales, verificar origin.
 - [x] Revisar SDK y contrato oficial. [Prueba y criterios de aceptación](../docs/HANDOFF-MCP-EVENTS.md).
 - [ ] Confirmar elegibilidad de esta conversación y negociación real.
 - [ ] Diseñar adaptador Bridge aislado: suscripción autorizada, validación destino, firma, dedupe, recibos, cancelación, límites y reinicio.
@@ -112,3 +112,5 @@ Trazas de consolidación Bridge mssr-20261221200356-6000050c-6df; MSSR mssr-2026
 2026-12-21. MSSR origin/codex/mssr-stabilization-roadmap verificado en 0bf583c. Comparados los 365 archivos de ambos paquetes 0.2.163, solo README.md difiere. Bridge 0.6.217 candidato fuente. Las pruebas HTTP y stdio comprueban 162 herramientas, auditoría Git incluida y cuatro operaciones locales excluidas. Sala, Dot, reutilización y auditoría Git PASS en term_1797885307462_118. Excluidos respaldos locales, evidencia y staging de QuietDesk.
 
 2026-12-21. Build, bootstrap 12000 y recuperación PASS term_1797889796475_1. Suite completa npm run test:regressions PASS term_1797889821686_2. Reuse opcional queda subordinado al contexto y cursor.
+
+Publicación verificada en origin: Bridge main 200040e y MSSR codex/mssr-stabilization-roadmap 0bf583c. Pendiente prueba real de eventos.
