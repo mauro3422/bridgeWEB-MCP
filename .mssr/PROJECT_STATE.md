@@ -116,3 +116,5 @@ Trazas de consolidación Bridge mssr-20261221200356-6000050c-6df; MSSR mssr-2026
 Publicación verificada en origin: Bridge main 200040e y MSSR codex/mssr-stabilization-roadmap 0bf583c. Pendiente prueba real de eventos.
 
 2026-12-21. MCP Events and Stop isolated checks PASS. Live events/list -32601. No deployment. See docs/HANDOFF-MCP-EVENTS.md.
+
+Receipt-driven local HTTP PASS term_1797891105357_21. ChatGPT subscription absent. See docs/HANDOFF-MCP-EVENTS.md.

@@ -29,3 +29,10 @@ Live localhost MCP 2026-07-28 server/discover returned tools/resources/logging o
 - [x] node scripts/test-codex-stop-continuity.mjs (policy simulation only, no installed hook).
 - [ ] Bind authenticated owner and authoritative terminal receipts. Use durable atomic claims across processes. Replace fixture's single attempt with a persistent outbox and bounded retries. Validate actual Standard Webhooks interoperability before enabling callbacks.
 - [ ] Exercise isolated HTTP negotiation and a real subscribed chat. Validate cancellation before first delivery, expiry and restart. Install no global hooks by default.
+
+## Bridge receipt to local HTTP, 2026-12-21
+
+PASS term_1797891105357_21 observed job term_1797891103805_20. Actual receipt write fired fs.watch, one signed HTTP 204 delivery, SQLite reopen before and after delivery, foreign trace ignored. No scheduled trigger. Test receiver and temporary DB removed on exit.
+
+Reproduce with a fresh work_begin job waiting on stdin in the Bridge repo. Run node scripts/test-bridge-receipt-http.mjs JOB_ID TRACE_ID in a second work_begin under the same trace and metrics directory. After ARMED, finish the first job with terminal_write. Expect exit 0 in both. No commands or output in the event.
+Local integration only. No production subscription endpoint. Before rollout add authenticated principal binding, challenge and verified HTTPS transport, durable secret storage, missed-watch reconciliation, crash recovery for sending, cancellation in flight and bounded retries. Do not advertise events until available.

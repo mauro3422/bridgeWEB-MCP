@@ -35,3 +35,5 @@ On cold HTTP start, a short-lived child initializes the writable observability s
 The HTTP watchdog exports `BRIDGE_MCP_CODE_ROOT` for source/release checks and `BRIDGE_MCP_PROJECT_ROOT` for runtime/data-backed checks. This keeps telemetry smoke on the data owner when verification runs from the separate code checkout; see the indexed watchdog invariant for recovery and filesystem boundaries.
 
 Continuity test fixtures use synthetic jobs and process-local state. Never treat their PASS as a live subscription or a durable claim.
+
+Receipt queue integration harness is loopback only. Its SQLite state is scoped to the test, with no production listener.
