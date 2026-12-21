@@ -114,3 +114,5 @@ Trazas de consolidación Bridge mssr-20261221200356-6000050c-6df; MSSR mssr-2026
 2026-12-21. Build, bootstrap 12000 y recuperación PASS term_1797889796475_1. Suite completa npm run test:regressions PASS term_1797889821686_2. Reuse opcional queda subordinado al contexto y cursor.
 
 Publicación verificada en origin: Bridge main 200040e y MSSR codex/mssr-stabilization-roadmap 0bf583c. Pendiente prueba real de eventos.
+
+2026-12-21. MCP Events and Stop isolated checks PASS. Live events/list -32601. No deployment. See docs/HANDOFF-MCP-EVENTS.md.

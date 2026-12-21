@@ -20,3 +20,12 @@ Revisión del 21 de diciembre de 2026. Diseño pendiente de implementación. No 
 Evaluar Stop con una tarea autorizada aún pendiente, proceso ya finalizado y evidencia verificable. Limitar a una continuación por turno y respetar stop_hook_active, cancelación y bloqueos. Un hook interviene en el ciclo de vida del host. Probar por separado el inicio desde reposo. Una skill puede guiar la revisión al arrancar.
 
 [Eventos MCP](https://developers.openai.com/plugins/build/mcp-events) · [Hooks](https://developers.openai.com/codex/hooks/)
+
+## 2026-12-21 isolated contract checks
+
+Live localhost MCP 2026-07-28 server/discover returned tools/resources/logging only. events/list returned HTTP 404, JSON-RPC -32601. Client eligibility remains unknown.
+
+- [x] node scripts/test-mcp-events.mjs (in-memory receiver, synthetic signing key, exact test destination, single job, no network).
+- [x] node scripts/test-codex-stop-continuity.mjs (policy simulation only, no installed hook).
+- [ ] Bind authenticated owner and authoritative terminal receipts. Use durable atomic claims across processes. Replace fixture's single attempt with a persistent outbox and bounded retries. Validate actual Standard Webhooks interoperability before enabling callbacks.
+- [ ] Exercise isolated HTTP negotiation and a real subscribed chat. Validate cancellation before first delivery, expiry and restart. Install no global hooks by default.
