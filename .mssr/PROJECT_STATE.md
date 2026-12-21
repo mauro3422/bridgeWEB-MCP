@@ -1,5 +1,8 @@
 # Bridge project state
 
+## HTTP readiness and MSSR ingest activation — 2026-12-21
+Bridge 0.6.217 is active on local `bridge-local-http`; Git publication remains pending. The prior incident boot `817a7027-4af5-4b4e-94e6-eaee745a1018` (HTTP PID 20136) was replaced at 94 seconds by the old fixed 90-second grace (ACK `4caf3dd2-b396-4d16-bee8-33fd1414b714`) while HDD contention delayed real startup to roughly 86–99 seconds. The active watchdog task PID 1496 loaded the updated script and adopted HTTP plus tunnel PID 16788 without interrupting them. Explicit HTTP restart ACK `2cf6ef69-2241-42b5-b8af-990777396d92` replaced HTTP with PID 23364, boot `b2510ab6-3893-4b5d-8570-ac770e7d839e`; `storage-ready` was logged at 1,830 ms uptime, both 3001 and 8081 reported ready, and tunnel PID 16788 stayed unchanged. Active behavior: 180-second startup grace before first readiness, 90-second alive-process grace after readiness, immediate replacement after process exit, in-memory validated MSSR ingest token (rotation requires HTTP restart), and duplicate detection limited to real `-File`/`&`/`.` watchdog invocations. Verified with `npm run check`, build, regression/policy suites, MSSR HTTP telemetry, v060 tools, lifecycle and dry-run tests. Structural `D:` HDD pressure (~94% used; SQLite >1 GiB) remains pending backup and approval; no logs or DB were deleted or rotated.
+
 ## Current local release (2026-11-25)
 Local integration candidate 2026-12-09: 0.6.209; isolated check/build + 14 focused suites passed; 264-tool catalog regenerated. Context health WATCH (48 active, 0 REVIEW). Six additional regression suites wired into npm gate and passed; provider schema parity 21+6 passed. Full suite and activation pending. Live HTTP observed ready PID12344, boot e2ea085a-418e-4a13-a0f4-f917ea3e60c1; no restart/push. See changelogs/0.6.209.md.
 **Local runtime/source 0.6.209 (2026-12-04 local), scoped G-Code Workspace V3 — G01 MVP accepted.** HTTP boot `cadda073-972b-46b1-bf3d-4c894e6ba43a` PID28492, 228 tools/16 resources, tunnel14788 unchanged, both ready at activation. ACK `0981a768-9892-4175-bfa4-9f76a7f2401a`, receipt SHA `b64da64203fa973833d2d8385a6e868a84b5f6dbf3a2c7bc84d88409e319b09a`. Five compiled files scoped,157 unchanged; all prior 15 resource bytes exact. Bambu provider 115 tools, source current. Connector refreshed; native V3 open returned real enriched snapshot and user accepted initial visual appearance. Full native interaction coverage and physical validation not claimed. [Roadmap](../docs/GCODE-WORKSPACE-ROADMAP.md): next G02 ordered motion/replay and reproducible capture, then G03/G04. [Handoff](../docs/HANDOFF-GCODE-WORKSPACE-G01-20261203.md), [release notes](../changelogs/0.6.209.md). Last formally published baseline 0.6.206; 0.6.207–209 local only. No restart or printer action for documentation closure. Trace `mssr-20261204041255-0e57c3e5-339`.
@@ -55,7 +58,7 @@ Historical milestone; superseded by the stable baseline below. Exact original in
 Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); archived checkpoint: [bridge-app-runtime-typed-forms](../docs/history/mssr-checkpoints/bridge-app-runtime-typed-forms.md).
 
 ## App Runtime D6.3 — 2026-12-02
-Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); selectable evidence: `bridge-app-runtime-form-integration`.
+Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); [archived V1 evidence](../docs/history/mssr-checkpoints/bridge-app-runtime-form-integration.md).
 
 ## App Runtime D6.4 — 2026-12-02
 Historical milestone; superseded by the stable baseline below. Exact original in [state archive](../docs/APP-RUNTIME-STATE-HISTORY-20261202.md); archived checkpoint: [bridge-app-runtime-dynamic-form-registry](../docs/history/mssr-checkpoints/bridge-app-runtime-dynamic-form-registry.md).
@@ -88,3 +91,24 @@ Verified scoped active Bridge 0.6.209 boot ad0b86d1-ede2-4598-9659-4cf38d0dcda1 
 
 ## Portability preparation
 Source candidate 0.6.216: concurrent telemetry and fresh source clone verified; transport context budget regression fixed by dedicated contract priority, project-context-module suite passed. Full release regression and public privacy/history review pending. No further installer work. Live 0.6.209 unchanged. See [0.6.216](../changelogs/0.6.216.md).
+
+## Handoff: MCP Events y recuperación de agentes
+2026-12-21. Prioridad autorizada: estabilizar Bridge y MSSR antes de implementar eventos. Evidencia: Bridge main 21343b7 observado ahead 18 con numerosos cambios concurrentes; MSSR codex/mssr-stabilization-roadmap 58089a3 ahead 3 con cambios locales. No reset ni staging global. MSSR event-trigger.ts ya implementa evaluación portable; node scripts/test-event-trigger.mjs PASS. Bridge usa SDK MCP 1.32.2 y dependencias 2.x, @mssr/core 0.2.163, openai/session hasheado, handlers en bridge-server.ts y transporte http.ts. Aviso idle real observado tras 180s, no prueba fin de turno. DOT-AVISOS.md, DOT-SALA-OPERACION.md, SALA-MCP.md y dot-alerts.ts revisados: Sala/acuses/monitor existentes, entrega in-band, no wakeup. Reutilizar sin duplicar bandeja. Fuente oficial a verificar: https://developers.openai.com/plugins/build/mcp-events .
+
+Checklist pendiente:
+- [x] Clasificar diffs y propietarios concurrentes en ambos repositorios; excluir runtime, secretos y datos.
+- [x] Ejecutar regresiones, check/build Bridge y gate MSSR; revisar Sala/Dot.
+- [ ] Consolidar commits coherentes y push autorizado a ramas actuales, verificar origin.
+- [x] Revisar SDK y contrato oficial. [Prueba y criterios de aceptación](../docs/HANDOFF-MCP-EVENTS.md).
+- [ ] Confirmar elegibilidad de esta conversación y negociación real.
+- [ ] Diseñar adaptador Bridge aislado: suscripción autorizada, validación destino, firma, dedupe, recibos, cancelación, límites y reinicio.
+- [ ] Probar receptor controlado y luego suscripción real elegible; verificar llamada posterior al turno, sin inferir éxito del HTTP.
+- [ ] Integrar notices MSSR sin otorgar permisos ni duplicar Sala.
+- [ ] Auditar hooks Codex local y skill nativa de bootstrap; comprobar soporte real por host.
+- [ ] Verificar recuperación, privacidad, cancelación, no bucles; versionar y desplegar sólo tras gates.
+
+Trazas de consolidación Bridge mssr-20261221200356-6000050c-6df; MSSR mssr-20261221200406-2b3bf91d-6de. Ningún webhook real probado ni implementación iniciada. Mantener runtime activo hasta candidato verificado.
+
+2026-12-21. MSSR origin/codex/mssr-stabilization-roadmap verificado en 0bf583c. Comparados los 365 archivos de ambos paquetes 0.2.163, solo README.md difiere. Bridge 0.6.217 candidato fuente. Las pruebas HTTP y stdio comprueban 162 herramientas, auditoría Git incluida y cuatro operaciones locales excluidas. Sala, Dot, reutilización y auditoría Git PASS en term_1797885307462_118. Excluidos respaldos locales, evidencia y staging de QuietDesk.
+
+2026-12-21. Build, bootstrap 12000 y recuperación PASS term_1797889796475_1. Suite completa npm run test:regressions PASS term_1797889821686_2. Reuse opcional queda subordinado al contexto y cursor.

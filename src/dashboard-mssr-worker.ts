@@ -21,12 +21,15 @@ import {
   getRecentMetrics,
 } from "./metrics.js";
 import { queryMssrObservatory } from "./mssr-observatory.js";
+import { refreshMssrObservabilityEpochCache } from "./mssr-observability-epoch.js";
 import { queryCodexObservationProjection } from "./codex-observation-projection.js";
+import type { BridgeToolSchema } from "./tools/types.js";
 import type { ToolAuditView } from "./tool-audit.js";
+import { getMetricsVisualization, type MetricsVisualizationKind } from "./visualizations.js";
 import { getSkillHealthReport } from "./skill-health.js";
 import { getProjectHealthReport } from "./project-health.js";
 import { getRuntimeHealthReport } from "./runtime-health.js";
-import { getDefaultToolAudit, getDefaultToolCatalog } from "./tool-registry.js";
+import { buildRegisteredToolAudit, getDefaultToolAudit, getDefaultToolCatalog } from "./tool-registry.js";
 
 const CONTEXT_INVENTORY_STATE_PATH = path.resolve(
   process.env.BRIDGE_MCP_CONTEXT_INVENTORY_STATE
@@ -138,42 +141,116 @@ async function buildSnapshot() {
   };
 }
 
+type WorkerRequestType = "snapshot" | "mssr-summary" | "tool-audit" | "metrics-api" | "metrics-tool" | "observatory-query";
+
+type WorkerRequestArgs = {
+  days?: number;
+  scope?: "active" | "all";
+  view?: ToolAuditView;
+  toolName?: string;
+  limit?: number;
+  metricsKind?: "overview" | "summary" | "recent" | "errors" | "timeline";
+  kind?: "status" | "summary" | "benchmark" | "recent";
+  detail?: "compact" | "full";
+  read?: "summary" | "recent" | "visualize";
+  chartKind?: MetricsVisualizationKind;
+  tools?: readonly BridgeToolSchema[];
+};
+
+const workerRequestTypes: readonly WorkerRequestType[] = [
+  "snapshot",
+  "mssr-summary",
+  "tool-audit",
+  "metrics-api",
+  "metrics-tool",
+  "observatory-query",
+];
+
+function parseWorkerRequest(payload: Record<string, unknown>): { type: WorkerRequestType; args: WorkerRequestArgs } {
+  const type = workerRequestTypes.includes(payload.type as WorkerRequestType)
+    ? payload.type as WorkerRequestType
+    : "snapshot";
+  const scope = payload.scope === "all" ? "all" : payload.scope === "active" ? "active" : undefined;
+  const days = typeof payload.days === "number" && Number.isFinite(payload.days) ? payload.days : undefined;
+  const view = typeof payload.view === "string" ? payload.view as ToolAuditView : undefined;
+  const toolName = typeof payload.toolName === "string" ? payload.toolName : undefined;
+  const limit = typeof payload.limit === "number" && Number.isFinite(payload.limit) ? payload.limit : undefined;
+  const metricsKind = payload.metricsKind === "overview" || payload.metricsKind === "summary" || payload.metricsKind === "recent" || payload.metricsKind === "errors" || payload.metricsKind === "timeline"
+    ? payload.metricsKind
+    : undefined;
+  const kind = payload.kind === "status" || payload.kind === "summary" || payload.kind === "benchmark" || payload.kind === "recent"
+    ? payload.kind
+    : undefined;
+  const detail = payload.detail === "compact" || payload.detail === "full" ? payload.detail : undefined;
+  const read = payload.read === "summary" || payload.read === "recent" || payload.read === "visualize"
+    ? payload.read
+    : undefined;
+  const chartKind = typeof payload.chartKind === "string" ? payload.chartKind as MetricsVisualizationKind : undefined;
+  const tools = Array.isArray(payload.tools) ? payload.tools as BridgeToolSchema[] : undefined;
+  return {
+    type,
+    args: { days, scope, view, toolName, limit, metricsKind, kind, detail, read, chartKind, tools },
+  };
+}
+
 async function handleRequest(
   requestId: string | null,
-  type: "snapshot" | "mssr-summary" | "tool-audit" | "metrics-api" = "snapshot",
-  args: {
-    days?: number;
-    scope?: "active" | "all";
-    view?: ToolAuditView;
-    toolName?: string;
-    limit?: number;
-    metricsKind?: "overview" | "summary" | "recent" | "errors" | "timeline";
-  } = {},
+  type: WorkerRequestType = "snapshot",
+  args: WorkerRequestArgs = {},
 ) {
   try {
-    const value = type === "mssr-summary"
-      ? { ...queryMssrObservatory({ kind: "summary", days: args.days, scope: args.scope, dashboardProjection: true }), codexObservations: await queryCodexObservationProjection({ days: args.days, scope: args.scope, limit: 12 }) }
-      : type === "tool-audit"
-        ? getDefaultToolAudit({
-            view: args.view ?? "all",
-            ...(args.toolName ? { toolName: args.toolName } : {}),
-            scope: args.scope ?? "active",
-            days: args.days ?? 30,
-            limit: args.limit ?? 127,
-          }) as Record<string, unknown>
-        : type === "metrics-api"
-          ? args.metricsKind === "overview"
-            ? getMetricsOverview(args.scope ?? "active") as Record<string, unknown>
-            : args.metricsKind === "summary"
-              ? getMetricsSummary(args.limit ?? 50, args.scope ?? "active") as Record<string, unknown>
-              : args.metricsKind === "recent"
-                ? getRecentMetrics(args.limit ?? 25, args.scope ?? "active") as Record<string, unknown>
-                : args.metricsKind === "errors"
-                  ? getMetricsErrors(args.limit ?? 25, args.scope ?? "active") as Record<string, unknown>
-                  : args.metricsKind === "timeline"
-                    ? getMetricsTimeline(args.limit ?? 500, args.scope ?? "active") as Record<string, unknown>
-                    : (() => { throw new Error("metricsKind must identify a supported metrics read endpoint."); })()
-        : await buildSnapshot();
+    refreshMssrObservabilityEpochCache();
+    let value: Record<string, unknown>;
+    if (type === "observatory-query") {
+      value = queryMssrObservatory({
+        kind: args.kind ?? "summary",
+        detail: args.detail ?? "compact",
+        days: args.days ?? 30,
+        limit: args.limit ?? 50,
+        scope: args.scope ?? "active",
+      }) as Record<string, unknown>;
+    } else if (type === "metrics-tool") {
+      if (args.read === "visualize") {
+        value = getMetricsVisualization(
+          args.chartKind ?? "calls_by_tool",
+          Math.min(args.limit ?? 10, 20),
+          args.scope ?? "active",
+        ) as Record<string, unknown>;
+      } else if (args.read === "recent") {
+        value = getRecentMetrics(args.limit ?? 25, args.scope ?? "active") as Record<string, unknown>;
+      } else if (args.read === "summary") {
+        value = getMetricsSummary(args.limit ?? 50, args.scope ?? "active") as Record<string, unknown>;
+      } else {
+        throw new Error("metrics-tool read must be summary, recent, or visualize.");
+      }
+    } else if (type === "mssr-summary") {
+      value = { ...queryMssrObservatory({ kind: "summary", days: args.days, scope: args.scope, dashboardProjection: true }), codexObservations: await queryCodexObservationProjection({ days: args.days, scope: args.scope, limit: 12 }) };
+    } else if (type === "tool-audit") {
+      const auditArgs = {
+        view: args.view ?? "all",
+        ...(args.toolName ? { toolName: args.toolName } : {}),
+        scope: args.scope ?? "active",
+        days: args.days ?? 30,
+        limit: args.limit ?? 127,
+      };
+      value = (Array.isArray(args.tools)
+        ? buildRegisteredToolAudit(args.tools, auditArgs)
+        : getDefaultToolAudit(auditArgs)) as Record<string, unknown>;
+    } else if (type === "metrics-api") {
+      value = args.metricsKind === "overview"
+        ? getMetricsOverview(args.scope ?? "active") as Record<string, unknown>
+        : args.metricsKind === "summary"
+          ? getMetricsSummary(args.limit ?? 50, args.scope ?? "active") as Record<string, unknown>
+          : args.metricsKind === "recent"
+            ? getRecentMetrics(args.limit ?? 25, args.scope ?? "active") as Record<string, unknown>
+            : args.metricsKind === "errors"
+              ? getMetricsErrors(args.limit ?? 25, args.scope ?? "active") as Record<string, unknown>
+              : args.metricsKind === "timeline"
+                ? getMetricsTimeline(args.limit ?? 500, args.scope ?? "active") as Record<string, unknown>
+                : (() => { throw new Error("metricsKind must identify a supported metrics read endpoint."); })();
+    } else {
+      value = await buildSnapshot();
+    }
     return { ok: true, requestId, value };
   } catch (error) {
     return { ok: false, requestId, error: error instanceof Error ? error.message : String(error) };
@@ -185,35 +262,19 @@ if (parentPort) {
   workerPort.on("message", (message: unknown) => {
     const payload = message && typeof message === "object" ? message as Record<string, unknown> : {};
     const requestId = typeof payload.requestId === "string" ? payload.requestId : null;
-    const type = payload.type === "mssr-summary" || payload.type === "tool-audit" || payload.type === "metrics-api" ? payload.type : "snapshot";
-    const scope = payload.scope === "all" ? "all" : "active";
-    const days = typeof payload.days === "number" && Number.isFinite(payload.days) ? payload.days : undefined;
-    const view = typeof payload.view === "string" ? payload.view as ToolAuditView : undefined;
-    const toolName = typeof payload.toolName === "string" ? payload.toolName : undefined;
-    const limit = typeof payload.limit === "number" && Number.isFinite(payload.limit) ? payload.limit : undefined;
-    const metricsKind = payload.metricsKind === "overview" || payload.metricsKind === "summary" || payload.metricsKind === "recent" || payload.metricsKind === "errors" || payload.metricsKind === "timeline"
-      ? payload.metricsKind
-      : undefined;
+    const { type, args } = parseWorkerRequest(payload);
     workerPort.postMessage({ type: "dashboard-worker-request-accepted", requestId });
-    void handleRequest(requestId, type, { days, scope, view, toolName, limit, metricsKind }).then((result) => workerPort.postMessage(result));
+    void handleRequest(requestId, type, args).then((result) => workerPort.postMessage(result));
   });
   workerPort.postMessage({ type: "dashboard-worker-ready" });
 } else if (typeof process.send === "function") {
   process.on("message", (message: unknown) => {
     const payload = message && typeof message === "object" ? message as Record<string, unknown> : {};
-    if (payload.type !== "snapshot" && payload.type !== "mssr-summary" && payload.type !== "tool-audit" && payload.type !== "metrics-api") return;
+    if (!workerRequestTypes.includes(payload.type as WorkerRequestType)) return;
     const requestId = typeof payload.requestId === "string" ? payload.requestId : null;
-    const type = payload.type === "mssr-summary" || payload.type === "tool-audit" || payload.type === "metrics-api" ? payload.type : "snapshot";
-    const scope = payload.scope === "all" ? "all" : "active";
-    const days = typeof payload.days === "number" && Number.isFinite(payload.days) ? payload.days : undefined;
-    const view = typeof payload.view === "string" ? payload.view as ToolAuditView : undefined;
-    const toolName = typeof payload.toolName === "string" ? payload.toolName : undefined;
-    const limit = typeof payload.limit === "number" && Number.isFinite(payload.limit) ? payload.limit : undefined;
-    const metricsKind = payload.metricsKind === "overview" || payload.metricsKind === "summary" || payload.metricsKind === "recent" || payload.metricsKind === "errors" || payload.metricsKind === "timeline"
-      ? payload.metricsKind
-      : undefined;
+    const { type, args } = parseWorkerRequest(payload);
     if (typeof process.send === "function") process.send({ type: "dashboard-worker-request-accepted", requestId });
-    void handleRequest(requestId, type, { days, scope, view, toolName, limit, metricsKind }).then((result) => {
+    void handleRequest(requestId, type, args).then((result) => {
       if (process.connected && typeof process.send === "function") process.send(result);
     });
   });

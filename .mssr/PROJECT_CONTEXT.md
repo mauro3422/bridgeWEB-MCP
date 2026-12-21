@@ -1,5 +1,8 @@
 # Bridge project context
 
+## Coordination boundary
+Portable Git regression signals require review. Sala and local MCP management are host-specific. Dot acknowledgements and idle notices do not prove external event delivery or turn completion. See docs/SALA-MCP.md and docs/DOT-AVISOS.md.
+
 ## Architecture
 Bridge owns host tools, filesystem/runtime integration, providers, observability and supervision. MSSR owns routing, learning, project-context selection and cross-host contracts. Source uses pinned private `@mssr/core`; live adoption is release-gated. ChatGPT Web uses HTTP/MCP; local Codex uses MSSR/direct adapters.
 
@@ -23,6 +26,8 @@ Project memory is explicit and reviewed. Portable MSSR may combine trace stage w
 
 ## Dashboard analytics resilience
 Dashboard analytics must remain off the main HTTP/MCP event loop. Bridge owns one persistent isolated analytics child that opens observability storage read-only, plus a bounded persisted last-good dashboard snapshot. On restart or a cold analytics import, the HTTP dashboard may serve that stale seed immediately and refresh it in the background; analytics cold-start cost must not gate `/readyz` or first paint. Human Cockpit trace cards are read-only projections of MSSR lifecycle evidence: prefer bounded route summaries, derive deterministic human labels when absent, and classify technical/setup-only traces as intermediate instead of presenting opaque trace ids as user tasks.
+
+The HTTP process caches the validated MSSR ingest token in memory after its first read, avoiding filesystem synchronization on every authenticated ingest request. Rotating the token file therefore requires an explicit HTTP restart; deleting it while the process is alive does not invalidate the cached token or recreate the file.
 
 On cold HTTP start, a short-lived child initializes the writable observability schemas after listen; liveness remains responsive while database-backed routes and MCP dispatch wait for that shared initialization. A single transient SQLite busy/locked failure may be retried. Persistent initialization failure keeps health live, revokes readiness, rejects database/MCP work before dispatch, and still permits the last-good dashboard snapshot.
 

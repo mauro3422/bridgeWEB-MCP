@@ -28,7 +28,12 @@
       "quiero un protocolo para otro agente",
       "agregalo a mssr para continuar en codex",
       "registralo como módulo reutilizable y hacé el handoff",
-      "guarda esto para que otro agente lo retome"
+      "guarda esto para que otro agente lo retome",
+      "reportá esta tarea de proyecto en astra-visor",
+      "reportá esta tarea en astra-visor",
+      "continúa la ficha del proyecto en el visor de agentes",
+      "actualizá la ficha del proyecto en astra-visor",
+      "dejá un reporte en astra-visor"
     ],
     "negativeKeywords": [
       "solo explicar",

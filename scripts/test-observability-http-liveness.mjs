@@ -90,7 +90,7 @@ const modernMeta = {
   "io.modelcontextprotocol/clientCapabilities": {},
 };
 
-async function modernToolCall(id, name, arguments_) {
+async function modernToolCall(id, name, arguments_, timeoutMs = 15_000) {
   const response = await fetch(`${base}/mcp`, {
     method: "POST",
     headers: {
@@ -105,7 +105,7 @@ async function modernToolCall(id, name, arguments_) {
       method: "tools/call",
       params: { name, arguments: arguments_, _meta: modernMeta },
     }),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const text = await response.text();
   assert.equal(response.status, 200, `${name} returned ${response.status}: ${text.slice(0, 800)}`);
@@ -488,7 +488,105 @@ try {
   assert.equal(afterConcurrentAgents.runtimeDiagnostics.eventLoop.attribution, "temporal-overlap-not-causation");
   assert.ok(Array.isArray(afterConcurrentAgents.runtimeDiagnostics.eventLoop.recentStalls));
   assert.ok(afterConcurrentAgents.runtimeDiagnostics.eventLoop.recentStalls.length <= 8);
-  const after = afterConcurrentAgents;
+
+  const toolPayload = (name, result) => {
+    const text = result?.content?.find?.((part) => part?.type === "text")?.text;
+    assert.equal(typeof text, "string", `${name} response missing text content`);
+    return JSON.parse(text);
+  };
+
+  // Heavy MCP observability/metrics/audit reads must run in the isolated read
+  // worker so they cannot stall HTTP readiness, while preserving main-process
+  // runtime identity and live persistence timing.
+  const beforeMcpReads = await json("/status");
+  const isolatedProbePromise = probeReady(3_000);
+  const mcpReadsStartedAt = performance.now();
+  let mcpReadsSettled = false;
+  const observedReadRequestTypes = new Set();
+  const readWorkerMonitor = (async () => {
+    while (!mcpReadsSettled) {
+      try {
+        const status = await json("/status", 1_000);
+        for (const pending of status.dashboardWorkers?.read?.pending ?? []) {
+          if (typeof pending?.requestType === "string") observedReadRequestTypes.add(pending.requestType);
+        }
+      } catch {}
+      if (!mcpReadsSettled) await sleep(15);
+    }
+  })();
+  let mcpReadResults;
+  try {
+    mcpReadResults = await Promise.all([
+      modernToolCall(2_100, "mssr_observatory_query", { kind: "summary", scope: "all", days: 30, limit: 50, detail: "compact" }, 60_000),
+      modernToolCall(2_101, "bridge_metrics_summary", { scope: "all", limit: 200 }, 60_000),
+      modernToolCall(2_102, "bridge_visualize_metrics", { kind: "calls_by_tool", scope: "all", limit: 20 }, 60_000),
+      modernToolCall(2_103, "bridge_metrics_query", { kind: "summary", scope: "all", limit: 50 }, 60_000),
+      modernToolCall(2_104, "bridge_tool_audit", { view: "all", scope: "all", days: 30, limit: 512 }, 60_000),
+    ]);
+  } finally {
+    mcpReadsSettled = true;
+    await readWorkerMonitor;
+  }
+  const mcpReadsElapsedMs = performance.now() - mcpReadsStartedAt;
+  const isolatedProbe = await isolatedProbePromise;
+  const [observatoryRead, metricsRead, visualizationRead, metricsQueryRead, auditRead] = [
+    toolPayload("mssr_observatory_query", mcpReadResults[0]),
+    toolPayload("bridge_metrics_summary", mcpReadResults[1]),
+    toolPayload("bridge_visualize_metrics", mcpReadResults[2]),
+    toolPayload("bridge_metrics_query", mcpReadResults[3]),
+    toolPayload("bridge_tool_audit", mcpReadResults[4]),
+  ];
+  assert.equal(observatoryRead.scope, "all", "MCP observatory summary lost scope");
+  assert.equal(observatoryRead.days, 30, "MCP observatory summary lost window");
+  assert.equal(observatoryRead.persistenceTiming?.mode, "worker-single-writer", "MCP observatory summary lost live persistence timing");
+  assert.ok(Array.isArray(observatoryRead.persistenceTiming?.recent), "MCP observatory persistenceTiming.recent must be an array");
+  assert.ok(observatoryRead.persistenceTiming.recent.every((item) => item.kind === "mssr"), "MCP observatory persistenceTiming.recent must stay filtered to mssr");
+  assert.equal(typeof observatoryRead.persistenceTiming?.recentOverlayEvents, "number", "MCP observatory persistenceTiming must include recentOverlayEvents");
+  assert.equal(typeof observatoryRead.persistenceTiming?.note, "string", "MCP observatory persistenceTiming must include note");
+
+  for (const [label, payload] of [["bridge_metrics_summary", metricsRead], ["bridge_metrics_query", metricsQueryRead]]) {
+    assert.equal(payload.scope, "all", `${label} lost scope`);
+    assert.equal(payload.runtime?.pid, baseline.pid, `${label} must preserve HTTP runtime pid`);
+    assert.equal(payload.runtime?.bootId, baseline.runtimeBootId, `${label} must preserve HTTP runtime bootId`);
+    assert.equal(payload.observability?.defaultScope, "active", `${label} lost observability metadata`);
+    assert.equal(payload.persistence?.mode, "worker-single-writer", `${label} lost live persistence status`);
+    assert.ok(payload.summary?.some((row) => row.tool === "liveness_seed_tool" && row.calls >= 30_000), `${label} omitted seeded tool calls`);
+  }
+
+  assert.equal(visualizationRead.renderer, "charts_widget_v2", "bridge_visualize_metrics lost renderer");
+  assert.equal(visualizationRead.language, "recharts-json", "bridge_visualize_metrics lost language");
+  assert.ok(
+    visualizationRead.chartSpec?.data?.some((row) => row.tool === "liveness_seed_tool" && row.calls >= 30_000),
+    "bridge_visualize_metrics omitted seeded tool calls",
+  );
+
+  assert.equal(auditRead.scope, "all", "bridge_tool_audit lost scope");
+  assert.equal(auditRead.view, "all", "bridge_tool_audit lost view");
+  assert.equal(auditRead.summary?.registeredTools, getDefaultToolCatalog().length, "bridge_tool_audit lost registered catalog parity");
+  assert.equal(auditRead.items?.length, auditRead.summary.registeredTools, "bridge_tool_audit truncated items");
+
+  assert.deepEqual(isolatedProbe.failures, [], `readyz stalled during heavy MCP reads: ${JSON.stringify(isolatedProbe.failures)}`);
+  assert.ok(isolatedProbe.samples.length >= 20, `expected repeated readyz samples during heavy MCP reads, got ${isolatedProbe.samples.length}`);
+  const maxIsolatedReadyMs = Math.max(...isolatedProbe.samples);
+  assert.ok(maxIsolatedReadyMs < 750, `readyz latency exceeded heavy MCP read isolation budget: ${maxIsolatedReadyMs.toFixed(2)} ms`);
+
+  const afterMcpReads = await json("/status");
+  assert.equal(afterMcpReads.dashboardWorkers?.read?.ready, true, "read worker should be ready after heavy MCP reads");
+  assert.equal(afterMcpReads.dashboardWorkers?.read?.pendingCount, 0, "read worker should drain completed MCP reads");
+  assert.equal(afterMcpReads.runtimeBootId, beforeMcpReads.runtimeBootId, "runtime boot changed during heavy MCP reads");
+  assert.equal(afterMcpReads.pid, beforeMcpReads.pid, "HTTP process changed during heavy MCP reads");
+  assert.equal(
+    afterMcpReads.runtimeDiagnostics?.eventLoop?.stallCount,
+    beforeMcpReads.runtimeDiagnostics?.eventLoop?.stallCount,
+    `event loop stalled during heavy MCP reads: ${JSON.stringify(afterMcpReads.runtimeDiagnostics?.eventLoop)}`,
+  );
+  console.log("MCP observability reads isolated from HTTP event loop PASS", {
+    elapsedMs: Math.round(mcpReadsElapsedMs * 100) / 100,
+    readySamples: isolatedProbe.samples.length,
+    maxReadyMs: Math.round(maxIsolatedReadyMs * 100) / 100,
+    observedReadRequestTypes: [...observedReadRequestTypes].sort(),
+  });
+  const after = afterMcpReads;
   assert.equal(after.runtimeBootId, baseline.runtimeBootId, "runtime boot changed during liveness regression");
   assert.equal(after.pid, baseline.pid, "HTTP process changed during liveness regression");
   assert.equal(child.exitCode, null, `isolated Bridge exited unexpectedly: ${stderr}`);

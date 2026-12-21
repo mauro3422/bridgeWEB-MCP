@@ -17,6 +17,8 @@ param(
   [int]$ConsecutiveFailureThreshold = 3,
   [ValidateRange(15, 600)]
   [int]$AliveReadinessGraceSeconds = 90,
+  [ValidateRange(15, 900)]
+  [int]$StartupReadinessGraceSeconds = 180,
   [ValidateRange(15, 600)]
   [int]$TunnelAliveReadinessGraceSeconds = 90,
   [int]$RestartDelaySeconds = 2,
@@ -58,6 +60,12 @@ function Test-BridgeReadinessRecoveryDue {
   param([bool]$ProcessAlive, [int]$Failures, [int]$FailureAgeSeconds, [int]$FailureThreshold, [int]$GraceSeconds)
   # A dead child must be replaced promptly; a living child gets a sustained grace interval.
   return (-not $ProcessAlive -or ($Failures -ge $FailureThreshold -and $FailureAgeSeconds -ge $GraceSeconds))
+}
+
+function Get-BridgeReadinessGraceSeconds {
+  param([bool]$HasBeenReady, [int]$AliveGraceSeconds, [int]$StartupGraceSeconds)
+  if ($HasBeenReady) { return $AliveGraceSeconds }
+  return $StartupGraceSeconds
 }
 
 function Test-HttpText {
@@ -143,20 +151,31 @@ function Get-CommandLineParamValue {
   return $null
 }
 
+function Test-WatchdogProcessCommandLine {
+  param([string]$CommandLine)
+  if ([string]::IsNullOrWhiteSpace($CommandLine)) { return $false }
+
+  $executable = '(?i)^(?:"[^"]*(?:powershell|pwsh)(?:\.exe)?"|[^\s"]*(?:powershell|pwsh)(?:\.exe)?)'
+  $hostOptions = '(?:\s+(?:-(?:NoLogo|NoProfile|NonInteractive|Mta|Sta)|-(?:ExecutionPolicy|WindowStyle|InputFormat|OutputFormat|Version|ConfigurationName)\s+(?:"[^"]*"|''[^'']*''|\S+)))*'
+  $scriptToken = '(?:"(?:[^"]*[\\/])?start-bridge-http-watchdog\.ps1"|''(?:[^'']*[\\/])?start-bridge-http-watchdog\.ps1''|(?:[^\s"'']*[\\/])?start-bridge-http-watchdog\.ps1)(?=\s|$)'
+
+  if ($CommandLine -match ($executable + $hostOptions + '\s+-File\s+' + $scriptToken)) { return $true }
+  return ($CommandLine -match ($executable + $hostOptions + '\s+-Command\s+"?\s*(?:&|\.)\s+' + $scriptToken))
+}
+
 function Assert-NoDuplicateWatchdog {
   if ($AllowDuplicate -or $NoTunnel -or $Once) { return }
 
-  $scriptPattern = [regex]::Escape("start-bridge-http-watchdog.ps1")
   $candidates = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
     Where-Object {
       $_.ProcessId -ne $PID -and
-      $_.Name -like "powershell*" -and
-      [string]$_.CommandLine -match $scriptPattern
+      $_.Name -match "^(?:powershell|pwsh)\.exe$" -and
+      (Test-WatchdogProcessCommandLine -CommandLine ([string]$_.CommandLine))
     }
 
   foreach ($candidate in $candidates) {
     $cmd = [string]$candidate.CommandLine
-    if ($cmd -match "(?i)(?:^|\s)-NoTunnel(?:\s|$)") { continue }
+    if ($cmd -match "(?i)(?:^|\s)-(?:NoTunnel|Once|DryRun|AllowDuplicate)(?:\s|$)") { continue }
 
     $candidateBridgePort = Get-CommandLineParamValue -CommandLine $cmd -Name "BridgePort"
     if ($candidateBridgePort -and [int]$candidateBridgePort -ne $BridgePort) { continue }
@@ -259,6 +278,15 @@ function Stop-PortOwner {
   if (-not $pidFromPort) { return }
 
   $commandLine = Get-ProcessCommandLine -ProcessId $pidFromPort
+  # Windows can briefly report a listener after its managed process exited.
+  if (-not $commandLine) {
+    foreach ($attempt in 1..5) {
+      Start-Sleep -Milliseconds 300
+      $currentOwner = Get-ListenPid -Port $Port
+      if (-not $currentOwner) { return }
+      if ($currentOwner -ne $pidFromPort) { break }
+    }
+  }
   if (-not $ExpectedCommandPattern -or -not $commandLine -or $commandLine -notmatch $ExpectedCommandPattern) {
     throw "Refusing to stop unknown $Name listener pid=$pidFromPort port=$Port command=$commandLine"
   }
@@ -507,6 +535,7 @@ function Get-BridgeRecoveryEvidence {
     [string]$RecoveryReason = "unknown",
     [int]$ReadinessFailureAgeSeconds = 0,
     [int]$AliveGraceSeconds = 0,
+    [bool]$StartupPhase = $false,
     [object]$FirstFailureCheckpoint = $null
   )
 
@@ -557,6 +586,7 @@ function Get-BridgeRecoveryEvidence {
     threshold = $ConsecutiveFailureThreshold
     readinessFailureAgeSeconds = $ReadinessFailureAgeSeconds
     aliveReadinessGraceSeconds = $AliveGraceSeconds
+    readinessGracePhase = if ($StartupPhase) { "startup" } else { "alive" }
     processAlive = $ProcessAlive
     processExitCode = $ProcessExitCode
     recoveryReason = $RecoveryReason
@@ -636,7 +666,7 @@ Write-BridgeLog "Bridge HTTP entrypoint=$bridgeHttpScript expectedVersion=$expec
 Write-BridgeLog "Bridge HTTP=$bridgeBaseUrl$McpPath"
 Write-BridgeLog "Tunnel profile=$Profile profileDir=$TunnelProfileDir admin=$TunnelBaseUrl"
 Write-BridgeLog "Session limits: max=$MaxSessions soft=$SoftSessionLimit idleMs=$SessionIdleMs reclaimIdleMs=$CapacityReclaimIdleMs anonymousTtlMs=$AnonymousTransportTtlMs cleanupMs=$CleanupIntervalMs maxBodyBytes=$MaxBodyBytes"
-Write-BridgeLog "Readiness policy: probeTimeoutSeconds=$ProbeTimeoutSeconds failureThreshold=$ConsecutiveFailureThreshold aliveGraceSeconds=$AliveReadinessGraceSeconds checkIntervalSeconds=$CheckIntervalSeconds"
+Write-BridgeLog "Readiness policy: probeTimeoutSeconds=$ProbeTimeoutSeconds failureThreshold=$ConsecutiveFailureThreshold aliveGraceSeconds=$AliveReadinessGraceSeconds startupGraceSeconds=$StartupReadinessGraceSeconds checkIntervalSeconds=$CheckIntervalSeconds"
 Write-BridgeLog "Restart request file=$(Join-Path $ProjectRoot $RestartRequestFile)"
 
 $bridgeProcess = $null
@@ -644,6 +674,7 @@ $tunnelProcess = $null
 $watchdogMutex = $null
 $bridgeReadinessFailures = 0
 $bridgeReadinessFailureStartedAt = $null
+$bridgeHasBeenReady = $false
 $tunnelReadinessFailures = 0
 $tunnelReadinessFailureStartedAt = $null
 
@@ -671,6 +702,7 @@ try {
     $bridgeReady = Test-HttpText -Url "$bridgeBaseUrl/readyz" -Expected "ready"
     $tunnelReady = if ($NoTunnel) { $true } else { Test-HttpText -Url "$TunnelBaseUrl/readyz" -Expected "ready" }
     if ($bridgeReady) {
+      $bridgeHasBeenReady = $true
       $bridgeReadinessFailures = 0
       $bridgeReadinessFailureStartedAt = $null
     }
@@ -735,6 +767,7 @@ try {
         Stop-PortOwner -Port $BridgePort -Name "bridge HTTP" -ExpectedCommandPattern $bridgeCommandPattern -Trigger "explicit-restart" -RecoveryAction "restart-http" -RecoveryId $restartRecoveryId
         Start-Sleep -Seconds $RestartDelaySeconds
         $bridgeProcess = Start-BridgeHttp -Trigger "explicit-restart" -RecoveryAction "restart-http" -RecoveryId $restartRecoveryId
+        $bridgeHasBeenReady = $false
       }
 
       if (($mode -eq "tunnel" -or $mode -eq "full") -and -not $NoTunnel) {
@@ -755,7 +788,8 @@ try {
       $bridgeReadinessFailureAgeSeconds = if ($bridgeReadinessFailureStartedAt) {
         [int][math]::Floor(((Get-Date) - $bridgeReadinessFailureStartedAt).TotalSeconds)
       } else { 0 }
-      if (Test-BridgeReadinessRecoveryDue -ProcessAlive $bridgeProcessAlive -Failures $bridgeReadinessFailures -FailureAgeSeconds $bridgeReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $AliveReadinessGraceSeconds) {
+      $bridgeReadinessGraceSeconds = Get-BridgeReadinessGraceSeconds -HasBeenReady $bridgeHasBeenReady -AliveGraceSeconds $AliveReadinessGraceSeconds -StartupGraceSeconds $StartupReadinessGraceSeconds
+      if (Test-BridgeReadinessRecoveryDue -ProcessAlive $bridgeProcessAlive -Failures $bridgeReadinessFailures -FailureAgeSeconds $bridgeReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $bridgeReadinessGraceSeconds) {
         $bridgeRecoveryReason = if (-not $bridgeProcessAlive) { "process-exited" } else { "readiness-sustained" }
         $bridgeRecoveryId = [guid]::NewGuid().ToString("N")
         $bridgePreviousProcessState = $bridgeProcess
@@ -771,21 +805,22 @@ try {
         $bridgeRecoveryFailureCount = $bridgeReadinessFailures
         $bridgePreviousProcess = if ($bridgePreviousProcessState -and $bridgePreviousProcessState.Process) { $bridgePreviousProcessState.Process } else { $null }
         Write-BridgeWatchdogLifecycleEvent -Component "bridge-http" -EventType "process-exit-observed" -Process $bridgePreviousProcess -Port $BridgePort -Trigger $bridgeRecoveryReason -RecoveryAction "restart-http" -RecoveryId $bridgeRecoveryId -ReadinessFailures $bridgeRecoveryFailureCount
-        $bridgeRecoveryEvidence = Get-BridgeRecoveryEvidence -ReadinessFailures $bridgeRecoveryFailureCount -ProcessAlive $bridgeProcessAlive -ProcessId $bridgeProcessId -ProcessExitCode $bridgeProcessExitCode -ProcessState $bridgePreviousProcessState -RecoveryReason $bridgeRecoveryReason -ReadinessFailureAgeSeconds $bridgeReadinessFailureAgeSeconds -AliveGraceSeconds $AliveReadinessGraceSeconds -FirstFailureCheckpoint $bridgeFirstFailureCheckpoint
+        $bridgeRecoveryEvidence = Get-BridgeRecoveryEvidence -ReadinessFailures $bridgeRecoveryFailureCount -ProcessAlive $bridgeProcessAlive -ProcessId $bridgeProcessId -ProcessExitCode $bridgeProcessExitCode -ProcessState $bridgePreviousProcessState -RecoveryReason $bridgeRecoveryReason -ReadinessFailureAgeSeconds $bridgeReadinessFailureAgeSeconds -AliveGraceSeconds $bridgeReadinessGraceSeconds -StartupPhase (-not $bridgeHasBeenReady) -FirstFailureCheckpoint $bridgeFirstFailureCheckpoint
         Save-BridgeStallRecoveryEvidence -RecoveryId $bridgeRecoveryId -Evidence $bridgeRecoveryEvidence
-        Write-BridgeLog "Bridge HTTP recovery triggered reason=$bridgeRecoveryReason readinessFailures=$bridgeReadinessFailures threshold=$ConsecutiveFailureThreshold ageSeconds=$bridgeReadinessFailureAgeSeconds graceSeconds=$AliveReadinessGraceSeconds" "warn"
+        Write-BridgeLog "Bridge HTTP recovery triggered reason=$bridgeRecoveryReason readinessFailures=$bridgeReadinessFailures threshold=$ConsecutiveFailureThreshold ageSeconds=$bridgeReadinessFailureAgeSeconds graceSeconds=$bridgeReadinessGraceSeconds" "warn"
         Stop-ProcessState -State $bridgePreviousProcessState -Name "bridge HTTP" -ForceExternal -Trigger $bridgeRecoveryReason -RecoveryAction "restart-http" -RecoveryId $bridgeRecoveryId
         Stop-PortOwner -Port $BridgePort -Name "bridge HTTP" -ExpectedCommandPattern $bridgeCommandPattern -Trigger $bridgeRecoveryReason -RecoveryAction "restart-http" -RecoveryId $bridgeRecoveryId
         Start-Sleep -Seconds $RestartDelaySeconds
         $bridgeReplacementState = Start-BridgeHttp -Trigger $bridgeRecoveryReason -RecoveryAction "restart-http" -RecoveryId $bridgeRecoveryId
         Write-BridgeWatchdogLifecycleEvent -Component "bridge-http" -EventType "process-recovery" -Process $bridgePreviousProcess -ReplacementProcess $(if ($bridgeReplacementState) { $bridgeReplacementState.Process } else { $null }) -Port $BridgePort -Trigger $bridgeRecoveryReason -RecoveryAction "restart-http" -RecoveryId $bridgeRecoveryId -ReadinessFailures $bridgeRecoveryFailureCount
         $bridgeProcess = $bridgeReplacementState
+        $bridgeHasBeenReady = $false
         $bridgeReadinessFailures = 0
         $bridgeReadinessFailureStartedAt = $null
         Write-RestartAck -Request $null -Action "auto-restart-http-$bridgeRecoveryReason" -Evidence $bridgeRecoveryEvidence
       }
       else {
-        Write-BridgeLog "Bridge HTTP readiness probe failed ($bridgeReadinessFailures/$ConsecutiveFailureThreshold) while process is alive; ageSeconds=$bridgeReadinessFailureAgeSeconds graceSeconds=$AliveReadinessGraceSeconds; deferring restart" "warn"
+        Write-BridgeLog "Bridge HTTP readiness probe failed ($bridgeReadinessFailures/$ConsecutiveFailureThreshold) while process is alive; ageSeconds=$bridgeReadinessFailureAgeSeconds graceSeconds=$bridgeReadinessGraceSeconds; deferring restart" "warn"
       }
     }
     elseif (-not $tunnelReady) {

@@ -2,24 +2,41 @@ import { z } from "zod";
 import type { MetricsVisualizationKind } from "../visualizations.js";
 import { getMetricsStatus, getMetricsSummary, getRecentMetrics, type BridgeMetricsScope } from "../metrics.js";
 import { getMetricsVisualization, getVisualizationCatalog } from "../visualizations.js";
+import { dispatchObservabilityRead } from "../observability-read-dispatch.js";
 import type { BridgeToolModule } from "./types.js";
 
 const metricKinds = ["status", "summary", "recent", "visualization_catalog", "visualize"] as const;
 const visualizationKinds = ["calls_by_tool", "avg_duration_by_tool", "errors_by_tool", "activity_timeline", "success_mix"] as const;
 const metricScopes = ["active", "all"] as const;
 
-function metricsQuery(kind: typeof metricKinds[number], limit: number, chartKind: MetricsVisualizationKind, scope: BridgeMetricsScope) {
+function readMetricsSummary(limit: number, scope: BridgeMetricsScope): Promise<unknown> {
+  return dispatchObservabilityRead<unknown>(
+    { type: "metrics-tool", args: { read: "summary", scope, limit } },
+    () => getMetricsSummary(limit, scope),
+    (value) => ({ ...value, ...getMetricsStatus() }),
+  );
+}
+
+function readMetricsVisualization(chartKind: MetricsVisualizationKind, limit: number, scope: BridgeMetricsScope): Promise<unknown> {
+  const boundedLimit = Math.min(limit, 20);
+  return dispatchObservabilityRead<unknown>(
+    { type: "metrics-tool", args: { read: "visualize", scope, limit: boundedLimit, chartKind } },
+    () => getMetricsVisualization(chartKind, boundedLimit, scope),
+  );
+}
+
+function metricsQuery(kind: typeof metricKinds[number], limit: number, chartKind: MetricsVisualizationKind, scope: BridgeMetricsScope): unknown {
   switch (kind) {
     case "status":
       return getMetricsStatus();
     case "summary":
-      return getMetricsSummary(limit, scope);
+      return readMetricsSummary(limit, scope);
     case "recent":
       return getRecentMetrics(limit, scope);
     case "visualization_catalog":
       return getVisualizationCatalog();
     case "visualize":
-      return getMetricsVisualization(chartKind, Math.min(limit, 20), scope);
+      return readMetricsVisualization(chartKind, limit, scope);
   }
 }
 
@@ -41,7 +58,7 @@ export const metricsToolModule: BridgeToolModule = {
     bridge_metrics_status: () => getMetricsStatus(),
     bridge_metrics_summary: (args) => {
       const parsed = z.object({ scope: z.enum(metricScopes).default("active"), limit: z.number().int().min(1).max(200).default(50) }).parse(args);
-      return getMetricsSummary(parsed.limit, parsed.scope);
+      return readMetricsSummary(parsed.limit, parsed.scope);
     },
     bridge_metrics_recent: (args) => {
       const parsed = z.object({ scope: z.enum(metricScopes).default("active"), limit: z.number().int().min(1).max(200).default(25) }).parse(args);
@@ -54,7 +71,7 @@ export const metricsToolModule: BridgeToolModule = {
         scope: z.enum(metricScopes).default("active"),
         limit: z.number().int().min(1).max(20).default(10),
       }).parse(args);
-      return getMetricsVisualization(parsed.kind as MetricsVisualizationKind, parsed.limit, parsed.scope);
+      return readMetricsVisualization(parsed.kind as MetricsVisualizationKind, parsed.limit, parsed.scope);
     },
   },
 };

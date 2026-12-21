@@ -7,6 +7,7 @@ import {
   MSSR_OUTCOME_EVIDENCE_KINDS,
   getMssrTraceEvidence,
   finalizeMssrOutcomeLearningWithSemanticExperience,
+  getMssrObservatoryLivePersistenceTiming,
   queryMssrObservatory,
   getMssrSkillMaintenanceIndexStatus,
   refreshMssrSkillMaintenanceIndex,
@@ -17,6 +18,7 @@ import {
 import type { BridgeToolModule } from "./types.js";
 import { startMssrObservabilityEpoch } from "../mssr-observability-epoch.js";
 import { queryCodexObservationProjection } from "../codex-observation-projection.js";
+import { dispatchObservabilityRead } from "../observability-read-dispatch.js";
 
 const observatoryKinds = ["status", "summary", "benchmark", "recent", "trace", "codex"] as const;
 const observatoryDetails = ["compact", "full"] as const;
@@ -192,7 +194,13 @@ export const mssrObservatoryToolModule: BridgeToolModule = {
       if (parsed.kind === "codex") return queryCodexObservationProjection(parsed);
       if (parsed.uncachedThreshold !== undefined) throw new Error("uncachedThreshold requires kind=codex");
       const { kind, uncachedThreshold, ...rest } = parsed;
-      return queryMssrObservatory({ ...rest, kind });
+      const query = { ...rest, kind };
+      if (kind === "trace") return queryMssrObservatory(query);
+      return dispatchObservabilityRead<Record<string, unknown>>(
+        { type: "observatory-query", args: query },
+        () => queryMssrObservatory(query) as Record<string, unknown>,
+        (value) => ({ ...value, persistenceTiming: getMssrObservatoryLivePersistenceTiming() }),
+      );
     },
     mssr_skill_maintenance_index: (args) => {
       const parsed = z.object({

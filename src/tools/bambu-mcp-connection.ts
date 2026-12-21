@@ -332,6 +332,7 @@ async function runRefresh(force: boolean): Promise<Record<string, unknown>> {
   return task;
 }
 
+import { reuseInput, reuseReview } from "../tool-reuse.js";
 const emptySchema = { type: "object", properties: {}, additionalProperties: false };
 const callArgs = z.object({
   toolName: z.string().min(1).max(200),
@@ -344,11 +345,13 @@ const reconnectArgs = z.object({
   force: z.boolean().optional().default(false),
 }).strict();
 
+import { bambuCapabilities } from "./shared/bambu-policy.js";
+
 export const bambuMcpConnectionToolModule: BridgeToolModule = {
   name: "bambu-mcp-connection",
   tools: [
     { name: "bambu_mcp_status", description: "Connect to the standalone Bambu Studio MCP provider and report its live version, tool count, source/catalog fingerprints and refresh state.", inputSchema: emptySchema },
-    { name: "bambu_mcp_tool_list", description: "Read the live tool names, schemas, and annotations owned by the standalone Bambu Studio MCP provider.", inputSchema: emptySchema },
+    { name: "bambu_mcp_tool_list", description: "Read the live tool names, schemas, and annotations owned by the standalone Bambu Studio MCP provider.", inputSchema: { ...emptySchema, properties: { reuse: reuseInput } } },
     {
       name: "bambu_mcp_reconnect",
       description: "Reconnect only the standalone Bambu MCP stdio provider. Requires confirmation RECONNECT_BAMBU_PROVIDER. Replaces its process after a healthy candidate starts, drains old calls, and never restarts Bridge HTTP, the tunnel, Bambu Studio, AMS, or a printer. Set force=true only to restart an unchanged provider for recovery.",
@@ -390,7 +393,7 @@ export const bambuMcpConnectionToolModule: BridgeToolModule = {
       }
     },
     bambu_mcp_tool_list: async (args) => {
-      z.object({}).strict().parse(args);
+      z.object({ reuse: z.unknown().optional() }).strict().parse(args);
       const connection = await acquireForCall();
       try {
         const tools = await providerTools(connection);
@@ -400,6 +403,9 @@ export const bambuMcpConnectionToolModule: BridgeToolModule = {
           providerVersion: connection.serverVersion ?? null,
           generation: connection.generation,
           catalogFingerprint: connection.catalogFingerprint,
+          ...(args.reuse ? { reuse: reuseReview(tools, args.reuse) } : {}),
+          capabilities: bambuCapabilities(tools),
+          reusePolicy: "Inspect schemas before scripting. Reuse an exact tool, extend a near match or register and test a new capability. Never substitute shell slicing.",
           tools,
         };
       } finally {

@@ -103,6 +103,25 @@ function Assert-RecoveryRecord {
 
 try {
   Assert-BridgeProcessIdentityPattern
+  & {
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($watchdogPath, [ref]$null, [ref]$null)
+    $stopOwner = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Stop-PortOwner' }, $true)
+    . ([scriptblock]::Create($stopOwner.Extent.Text))
+    function Get-ProcessCommandLine { return '' }
+    function Start-Sleep {}
+    function Stop-Process { throw 'Unexpected process termination' }
+    function Get-ListenPid { return $owners.Dequeue() }
+    foreach ($next in @(0, 19208, 20001)) {
+      $owners = [System.Collections.Queue]::new(@(19208, $next, $next, $next, $next, $next))
+      $refused = $false
+      try { Stop-PortOwner -Port 8081 -Name tunnel-client -ExpectedCommandPattern 'tunnel-client' }
+      catch {
+        if ($_.Exception.Message -notlike 'Refusing to stop unknown*') { throw }
+        $refused = $true
+      }
+      if ($refused -ne [bool]$next) { throw "Unexpected stale listener decision for $next" }
+    }
+  }
   New-TestRoot -Root $bridgeExitRoot -Version "0.0.0-watchdog-bridge-exit-test"
   $bridgeExitPort = Get-FreeLoopbackPort
   $caMarker = Join-Path $bridgeExitRoot "node-system-ca-mode.txt"

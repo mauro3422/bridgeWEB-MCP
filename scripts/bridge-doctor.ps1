@@ -177,17 +177,42 @@ if ($tunnels.Count -gt 1) {
   $warnings.Add("multiple tunnel-client processes found for profile ${Profile}: $($tunnels.ProcessId -join ', ')") | Out-Null
 }
 
-Write-Section "Startup launcher"
-$startupFolder = [Environment]::GetFolderPath("Startup")
-$startupCmd = Join-Path $startupFolder $StartupFileName
-Write-Host "Startup folder: $startupFolder"
-if (Test-Path -LiteralPath $startupCmd) {
-  Write-Host "Startup launcher: $startupCmd"
-  Get-Content -LiteralPath $startupCmd | ForEach-Object { Write-Host "  $_" }
+Write-Section "Watchdog startup registration"
+if ($SkipTunnelChecks) {
+  Write-Host "Production startup registration: SKIPPED (-SkipTunnelChecks)"
 }
 else {
-  Write-Host "Startup launcher: not found"
-  $warnings.Add("Startup launcher not found") | Out-Null
+  $startupFolder = [Environment]::GetFolderPath("Startup")
+  $startupCmd = Join-Path $startupFolder $StartupFileName
+  Write-Host "Startup folder: $startupFolder"
+  $scheduledTask = $null
+  try {
+    $scheduledTask = Get-ScheduledTask -TaskName "BridgeMCP Watchdog" -ErrorAction Stop |
+      Where-Object {
+        $_.Settings.Enabled -and $_.State -ne "Disabled" -and
+        @($_.Triggers | Where-Object { $_.Enabled -and $_.CimClass.CimClassName -eq "MSFT_TaskLogonTrigger" }).Count -gt 0 -and
+        @($_.Actions | Where-Object {
+          [IO.Path]::GetFileName([string]$_.Execute) -in @("powershell.exe", "pwsh.exe") -and
+          [string]$_.Arguments -match '(?i)(?:^|\s)-File\s+"?[^"\r\n]*start-bridge-http-watchdog\.ps1"?(?:\s|$)' -and
+          [string]$_.Arguments -match ('(?i)(?:^|\s)-ProjectRoot\s+"?' + [regex]::Escape($RuntimeDataRoot.TrimEnd('\')) + '\\?"?(?:\s|$)') -and
+          [string]$_.Arguments -match ('(?i)(?:^|\s)-Profile\s+"?' + [regex]::Escape($Profile) + '"?(?:\s|$)')
+        }).Count -gt 0
+      } | Select-Object -First 1
+  }
+  catch {
+    Write-Host "Scheduled task lookup: $($_.Exception.Message)"
+  }
+  if ($scheduledTask) {
+    Write-Host "Scheduled task: OK $($scheduledTask.TaskName) state=$($scheduledTask.State)"
+  }
+  elseif (Test-Path -LiteralPath $startupCmd) {
+    Write-Host "Startup launcher: $startupCmd"
+    Get-Content -LiteralPath $startupCmd | ForEach-Object { Write-Host "  $_" }
+  }
+  else {
+    Write-Host "Watchdog startup registration: not found or disabled/mismatched"
+    $warnings.Add("No matching enabled logon scheduled task or Startup launcher found") | Out-Null
+  }
 }
 
 Write-Section "Restart coordination"

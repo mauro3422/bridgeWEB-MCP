@@ -138,6 +138,60 @@ for (const [task, expectedSkill] of positiveCoverageCases) {
   assert.equal(result.existingSkillCoverage.matches.some((item) => item.name === expectedSkill), true, `true specialist coverage regressed for ${expectedSkill}`);
 }
 
+const visorPositive = [
+  'Reportá esta tarea de proyecto en Astra-Visor',
+  'Al terminar, reportá esta tarea en Astra Visor.',
+  'Continuá la ficha del proyecto en el visor de agentes.',
+  'Actualizá la ficha del proyecto en Astra-Visor con el hito verificado.',
+  'Dejá un reporte en Astra-Visor con el resultado de esta asignación.',
+];
+for (const task of visorPositive) {
+  const result = await registry.call('workflow_guide_recommend', { task, maxResults: 5 });
+  assert.equal(result.recommendation.action, 'load_existing', `missing Web handoff discovery: ${task}`);
+  assert.equal(result.recommendation.guide, 'mssr-module-handoff', `wrong Web handoff guide: ${task}`);
+}
+
+for (const task of [
+  '¿Dónde está Astra-Visor? Solo quiero ver, no hagas una ficha.',
+  'No quiero que puedas reportar esta tarea de proyecto en Astra-Visor.',
+  'Solo mirá la página principal del visor de agentes.',
+  'Seguí la tarea de animaciones del proyecto y verificá las pruebas.',
+]) {
+  const result = await registry.call('workflow_guide_recommend', { task, maxResults: 5 });
+  assert.notEqual(result.recommendation.guide, 'mssr-module-handoff', `wrongly offered the report workflow: ${task}`);
+}
+
+const visorBootstrap = await registry.call('skill_bootstrap', {
+  task: visorPositive[0],
+  intent: {
+    summary: 'Coordinate the current project assignment through its explicitly requested Astra-Visor report.',
+    domains: ['agent-orchestration', 'filesystem'],
+    actions: ['coordinate', 'document', 'save'],
+    artifacts: ['website', 'document', 'project'],
+    needs: ['cross-agent', 'safe-editing'],
+    signals: ['nominal'],
+    risk: 'write',
+    ambiguity: 'low',
+  },
+  caller: 'chatgpt-web',
+  stage: 'start',
+  selectionMode: 'host-gated',
+  workflowKey: 'workflow-guide-visor-routing-fixture',
+});
+assert.equal(visorBootstrap.workflowGuideRecommendation.recommendation.guide, 'mssr-module-handoff');
+const visorGuide = await registry.call('workflow_guide_load', { name: 'mssr-module-handoff', phase: 'detect' });
+assert.match(visorGuide.entrypoint.text, /Cargá la fase `detect`/);
+assert.match(visorGuide.phaseDocument.text, /mssr-module-handoff.*references[/\\]astra-visor\.md/);
+assert.match(visorGuide.phaseDocument.text, /actualizar\.cmd --ayuda/);
+assert.match(visorGuide.phaseDocument.text, /No crees otro módulo/);
+assert.match(visorGuide.phaseDocument.text, /--check --registrar/);
+
+const ordinaryHandoff = await registry.call('workflow_guide_recommend', {
+  task: 'Dejá un handoff en MSSR para continuar el repositorio sin agregar otra skill.',
+  maxResults: 5,
+});
+assert.equal(ordinaryHandoff.recommendation.guide, 'mssr-module-handoff', 'ordinary handoff must remain discoverable');
+
 const unrelated = await registry.call('skill_bootstrap', {
   task: 'revisa la función foo en src/index.ts',
   context: '',

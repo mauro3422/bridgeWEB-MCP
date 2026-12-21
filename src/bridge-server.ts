@@ -1,5 +1,6 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { Server as ModernServer } from "@modelcontextprotocol/server";
+import { dotAlerts } from "./dot-alerts.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -947,6 +948,9 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
         && !["unknown", "unscoped"].includes(value.trim().toLowerCase()));
     const ownerWorkflowCorrelationKey = bridgeOwnerWorkflowCorrelationKey(lifecycleOwner, lifecycleWorkflowKey);
 
+    const dotNotice = !prepared.blocked && !noticeInspectionTools.has(name)
+      && rawEffectiveCall.args.traceId === metric.traceId
+      ? await dotAlerts(rawEffectiveCall.args.traceId) : undefined;
     const complete = (
       rawData: unknown,
       ok = true,
@@ -998,6 +1002,10 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
           },
         );
       const deliveredPayload = withBridgeLatencyMetadata(name, extracted.payload, event.durationMs);
+      if (dotNotice && !options.skipNoticeDelivery && !hasImages && deliveredPayload
+          && typeof deliveredPayload === "object" && !Array.isArray(deliveredPayload)) {
+        return toolContent({ ...deliveredPayload, avisosDot: dotNotice }, delivery, name);
+      }
       return toolContent(deliveredPayload, delivery, name);
     };
 

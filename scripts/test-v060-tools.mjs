@@ -335,7 +335,9 @@ try {
     'blender_mesh_multiview_compare','blender_mesh_uv_regional_unwrap','blender_material_batch_candidate',
     'quietdesk_capture_view','quietdesk_headless_qa','quietdesk_cooperative_qa','quietdesk_release_capture'
   ];
-  for (const name of reviewedProviderNeutral) {
+  assert.ok(registry.riskSummary.destructive.includes('mcp_local_gestionar'));
+  for (const name of ['sala_consultar', 'mcp_local_consultar', 'git_regression_audit']) assert.ok(registry.riskSummary.readOnly.includes(name), name);
+  for (const name of [...reviewedProviderNeutral, 'sala_registrar']) {
     const tool = registry.tools.find(t => t.name === name);
     assert.equal(tool?.annotations?.readOnlyHint, false, name);
     assert.equal(tool?.annotations?.destructiveHint, false, name);
@@ -484,7 +486,7 @@ try {
   if (verifyStartTool.inputSchema?.properties?.runtimeDataRoot?.type !== 'string') throw new Error('bridge_verify_all must expose an optional runtimeDataRoot distinct from cwd');
   if (!verifyStatusTool || !registry.riskSummary.readOnly.includes('bridge_verify_status')) throw new Error('bridge_verify_status read-only registration failed');
   const watchdogSource = fs.readFileSync(path.join(process.cwd(), 'scripts', 'start-bridge-http-watchdog.ps1'), 'utf8');
-  if (!watchdogSource.includes('[int]$ConsecutiveFailureThreshold = 3') || !watchdogSource.includes('Test-BridgeReadinessRecoveryDue -ProcessAlive $bridgeProcessAlive -Failures $bridgeReadinessFailures -FailureAgeSeconds $bridgeReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $AliveReadinessGraceSeconds') || !watchdogSource.includes('$Failures -ge $FailureThreshold -and $FailureAgeSeconds -ge $GraceSeconds') || !watchdogSource.includes('while process is alive;') || !watchdogSource.includes('deferring restart') || !watchdogSource.includes('process-exited')) throw new Error('watchdog transient-readiness debounce regression');
+  if (!watchdogSource.includes('[int]$ConsecutiveFailureThreshold = 3') || !watchdogSource.includes('[int]$StartupReadinessGraceSeconds = 180') || !watchdogSource.includes('Test-BridgeReadinessRecoveryDue -ProcessAlive $bridgeProcessAlive -Failures $bridgeReadinessFailures -FailureAgeSeconds $bridgeReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $bridgeReadinessGraceSeconds') || !watchdogSource.includes('$Failures -ge $FailureThreshold -and $FailureAgeSeconds -ge $GraceSeconds') || !watchdogSource.includes('while process is alive;') || !watchdogSource.includes('deferring restart') || !watchdogSource.includes('process-exited')) throw new Error('watchdog transient-readiness debounce regression');
   if (!watchdogSource.includes('$psi.Environment["BRIDGE_MCP_CODE_ROOT"] = $BridgeCodeRoot') || !watchdogSource.includes('$psi.Environment["BRIDGE_MCP_PROJECT_ROOT"] = $ProjectRoot') || !watchdogSource.includes('$psi.WorkingDirectory = $ProjectRoot')) throw new Error('watchdog must keep code-root identity separate from runtime/data working directory');
   const verifyAllSource = fs.readFileSync(path.join(process.cwd(), 'scripts', 'verify-all.ps1'), 'utf8');
   const bridgeDoctorSource = fs.readFileSync(path.join(process.cwd(), 'scripts', 'bridge-doctor.ps1'), 'utf8');

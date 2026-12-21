@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { parentPort } from "node:worker_threads";
+import { ensureObservabilitySqliteSchema } from "./observability-sqlite-schema.js";
 
 const require = createRequire(import.meta.url);
 
@@ -48,6 +49,7 @@ function getDb(sqlitePath: string): DbState {
     PRAGMA synchronous = NORMAL;
     PRAGMA wal_autocheckpoint = 0;
   `);
+  ensureObservabilitySqliteSchema(db);
   const state: DbState = {
     db,
     mssr: db.prepare(`

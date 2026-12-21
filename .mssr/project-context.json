@@ -35,6 +35,7 @@
       "source": {
         "path": ".mssr/knowledge/decision/bridge-learning-boundary.md"
       },
+      "area": "learning",
       "stages": [],
       "domains": [
         "skill-system",
@@ -51,8 +52,7 @@
       "signals": [],
       "required": false,
       "priority": 40,
-      "maxChars": 3000,
-      "area": "learning"
+      "maxChars": 3000
     },
     {
       "id": "bridge-change-memory-consistency",
@@ -61,6 +61,7 @@
       "source": {
         "path": ".mssr/knowledge/decision/bridge-change-memory-consistency.md"
       },
+      "area": "release",
       "stages": [],
       "domains": [],
       "actions": [
@@ -78,8 +79,7 @@
       "signals": [],
       "required": false,
       "priority": 60,
-      "maxChars": 3500,
-      "area": "release"
+      "maxChars": 3500
     },
     {
       "id": "bridge-debug-history-strategy",
@@ -88,6 +88,7 @@
       "source": {
         "path": ".mssr/knowledge/decision/bridge-debug-history-strategy.md"
       },
+      "area": "project-history",
       "stages": [],
       "domains": [],
       "actions": [
@@ -107,8 +108,7 @@
       ],
       "required": false,
       "priority": 70,
-      "maxChars": 3500,
-      "area": "project-history"
+      "maxChars": 3500
     },
     {
       "id": "bridge-learning-current-state",
@@ -120,6 +120,7 @@
           "## Current MSSR learning state"
         ]
       },
+      "area": "learning",
       "stages": [],
       "domains": [
         "skill-system",
@@ -135,8 +136,7 @@
       "signals": [],
       "required": false,
       "priority": 35,
-      "maxChars": 2500,
-      "area": "learning"
+      "maxChars": 2500
     },
     {
       "id": "bridge-project-knowledge-migration",
@@ -148,6 +148,7 @@
           "## Project knowledge migration"
         ]
       },
+      "area": "project-context",
       "stages": [],
       "domains": [],
       "actions": [
@@ -163,8 +164,7 @@
       "signals": [],
       "required": false,
       "priority": 25,
-      "maxChars": 2500,
-      "area": "project-context"
+      "maxChars": 2500
     },
     {
       "id": "bridge-project-knowledge-maintenance-inheritance",
@@ -173,6 +173,7 @@
       "source": {
         "path": ".mssr/knowledge/decision/bridge-project-knowledge-maintenance-inheritance.md"
       },
+      "area": "project-context",
       "stages": [
         "verify",
         "persist",
@@ -206,8 +207,7 @@
       ],
       "required": false,
       "priority": 80,
-      "maxChars": 4000,
-      "area": "project-context"
+      "maxChars": 4000
     },
     {
       "id": "bridge-tool-risk-authority",
@@ -216,6 +216,7 @@
       "source": {
         "path": ".mssr/knowledge/decision/bridge-tool-risk-authority.md"
       },
+      "area": "tool-risk",
       "stages": [
         "implement",
         "verify",
@@ -249,8 +250,7 @@
       ],
       "required": false,
       "priority": 70,
-      "maxChars": 1800,
-      "area": "tool-risk"
+      "maxChars": 1800
     },
     {
       "id": "bridge-http-watchdog-recovery-invariant",
@@ -1410,6 +1410,7 @@
         ]
       },
       "topic": "operations",
+      "area": "context-economy",
       "stages": [
         "resume",
         "start",
@@ -1440,8 +1441,7 @@
       "signals": [],
       "required": false,
       "priority": 35,
-      "maxChars": 3500,
-      "area": "context-economy"
+      "maxChars": 3500
     },
     {
       "id": "codex-provider-economy-20261124",
@@ -1694,43 +1694,6 @@
       "maxChars": 2200
     },
     {
-      "id": "bridge-app-runtime-form-integration",
-      "kind": "state",
-      "description": "Versioned form resource, persistent proposal dedup receiver, native ChatGPT acceptance complete.",
-      "source": {
-        "path": ".mssr/knowledge/operations/bridge-app-runtime-form-integration.md"
-      },
-      "topic": "operations",
-      "area": "app-runtime",
-      "stages": [],
-      "domains": [
-        "coding",
-        "openai-development"
-      ],
-      "actions": [
-        "design",
-        "create",
-        "edit",
-        "verify",
-        "test",
-        "maintain"
-      ],
-      "artifacts": [
-        "code",
-        "ui",
-        "mcp"
-      ],
-      "needs": [
-        "component-reuse",
-        "unit-tests",
-        "integrity-verification"
-      ],
-      "signals": [],
-      "required": false,
-      "priority": 20,
-      "maxChars": 2400
-    },
-    {
       "id": "bridge-app-runtime-dynamic-form-deployment",
       "kind": "state",
       "description": "Versioned MCP dynamic forms, fixed registry, guarded deployment and operator backup/recovery.",
@@ -1948,6 +1911,7 @@
         "path": ".mssr/knowledge/state/bridge-quietdesk-live-activation-20261205.md"
       },
       "topic": "state",
+      "area": "quietdesk",
       "stages": [],
       "domains": [
         "coding",
@@ -1974,8 +1938,7 @@
       ],
       "required": false,
       "priority": 90,
-      "maxChars": 2700,
-      "area": "quietdesk"
+      "maxChars": 2700
     },
     {
       "id": "blender-geometry-proxy-v6-20261207",
@@ -2053,6 +2016,40 @@
       "required": false,
       "priority": 94,
       "maxChars": 1600
+    },
+    {
+      "id": "asset-import-preflight-candidate-20261210",
+      "kind": "memory",
+      "description": "Asset importer dry-run, verified source tests, unresolved provider origin and deployment gates.",
+      "source": {
+        "path": ".mssr/knowledge/operations/asset-import-preflight-candidate-20261210.md"
+      },
+      "topic": "operations",
+      "area": "asset-import",
+      "stages": [],
+      "domains": [
+        "coding",
+        "filesystem"
+      ],
+      "actions": [
+        "review",
+        "verify",
+        "maintain",
+        "edit",
+        "recover"
+      ],
+      "artifacts": [
+        "mcp",
+        "asset"
+      ],
+      "needs": [],
+      "signals": [
+        "warning-observed",
+        "recovery-needed"
+      ],
+      "required": false,
+      "priority": 15,
+      "maxChars": 2000
     }
   ]
 }

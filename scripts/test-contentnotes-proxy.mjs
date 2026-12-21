@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createContentNotesToolModule } from "../dist/tools/contentnotes-mcp.js";
 import { createToolRegistry, getDefaultToolCatalog, createDefaultToolRegistry } from "../dist/tool-registry.js";
-const executable="D:\\Dev\\ContentNotes\\target\\debug\\content-notes-stab01.exe";
+const executable="D:\\Dev\\ContentNotes\\.runtime\\releases\\current\\content-notes.exe";
 const names=["workspace_summary","notes_search","note_read","graph_neighbors","outline_read"].map(n=>"contentnotes_"+n);
 const catalog=getDefaultToolCatalog();const defaultRegistry=createDefaultToolRegistry({localResources:null});
 for(const name of names){
@@ -16,11 +16,11 @@ assert.equal(catalog.filter(x=>x.name.startsWith("contentnotes_")).length,5);
 const dir=await fs.mkdtemp(path.join(os.tmpdir(),"cn-bridge-qa-"));
 try{
  const workspace=path.join(dir,"workspace.json");
- const b={schema:1,revision:0,next_id:3,title:"QA",notes:[{id:1,kind:"idea",title:"Astronomía",body:"Pregunta",pos:[0,0]},{id:2,kind:"script",title:"Guion",body:"Voz original",pos:[300,0],beat:{voice:"Voz aprobada",visual:"NO LEER",seconds:5,pause:1}}],edges:[{from:1,to:2,label:"desarrolla"}],script_order:[2]};
+ const b={schema:3,revision:0,next_id:4,folders:[{id:3,title:"Ciencia",members:[1,2],position:[-200,-150]}],title:"QA",notes:[{id:1,kind:"idea",title:"Astronomía",body:"Pregunta",pos:[0,0]},{id:2,kind:"script",title:"Guion",body:"Voz original",pos:[300,0],beat:{voice:"Voz aprobada",visual:"NO LEER",seconds:5,pause:1}}],edges:[{from:1,to:2,label:"desarrolla"}],script_order:[2]};
  await fs.writeFile(workspace,JSON.stringify(b));const before=await fs.readFile(workspace);
  const lease=path.join(dir,".contentnotes-editor.lock");await fs.writeFile(lease,"fixture-editor");
  const registry=createToolRegistry([createContentNotesToolModule({executable,workspace,timeoutMs:10000})]);
- const summary=await registry.call(names[0],{});assert.equal(summary.revision,0);assert.equal(summary.data.notes,2);assert.equal(summary.data.write_enabled,false);assert.equal(summary.snapshot_id,undefined);
+ const summary=await registry.call(names[0],{});assert.equal(summary.revision,0);assert.equal(summary.data.notes,2);assert.equal(summary.data.schema,3);assert.equal(summary.data.folders[0].title,"Ciencia");assert.equal(summary.data.write_enabled,false);assert.equal(summary.snapshot_id,undefined);
  const search=await registry.call(names[1],{query:"ASTRONOMÍA",limit:2,traceId:"fixture-trace"});assert.equal(search.data.total,1);assert.equal(search.data.notes[0].title,"Astronomía");
  assert.equal((await registry.call(names[2],{id:2})).data.note.body,"Voz original");
  assert.equal((await registry.call(names[3],{id:1})).data.neighbors[0].id,2);

@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { createRequire } from "node:module";
 import { SERVER_NAME, SERVER_VERSION } from "./config.js";
 import { getMssrObservabilityEpoch } from "./mssr-observability-epoch.js";
 import { closeMetricsWalMaintenanceForTests, getMetricsWalMaintenanceStatus } from "./metrics-wal-maintenance.js";
@@ -12,6 +11,7 @@ import {
   onObservabilityPersistenceAck,
 } from "./observability-persistence.js";
 import { normalizeModelIdentifier, RUNTIME_BOOT_ID, RUNTIME_STARTED_AT } from "./runtime-identity.js";
+import { ensureMetricsSqliteSchema, loadObservabilitySqlite } from "./observability-sqlite-schema.js";
 
 type JsonRecord = Record<string, unknown>;
 export type BridgeMetricsScope = "active" | "all";
@@ -88,9 +88,6 @@ type DatabaseSync = {
   prepare: (sql: string) => StatementSync;
   close: () => void;
 };
-type SqliteModule = {
-  DatabaseSync: new (filename: string, options?: { readOnly?: boolean }) => DatabaseSync;
-};
 
 export type BridgeMetricStart = {
   id: string;
@@ -134,7 +131,6 @@ export type BridgeMetricEnd = BridgeMetricStart & BridgeMetricResult & {
   error?: string;
 };
 
-const require = createRequire(import.meta.url);
 const metricsEnabled = process.env.BRIDGE_MCP_METRICS_ENABLED !== "0";
 const metricsDir = path.resolve(process.env.BRIDGE_MCP_METRICS_DIR || path.join(process.cwd(), "data"));
 const logsDir = path.resolve(process.env.BRIDGE_MCP_LOG_DIR || path.join(process.cwd(), "logs"));
@@ -198,9 +194,43 @@ export function classifyMssrRoutingStatus(tool: string, traceId?: string | null)
 }
 
 let db: DatabaseSync | null | undefined;
-let insertToolCall: StatementSync | null = null;
 const recentToolMetricOverlay: BridgeMetricEnd[] = [];
 const RECENT_TOOL_METRIC_OVERLAY_LIMIT = 2_000;
+const OBSERVED_TOOL_CALL_LIMIT = 50_000;
+const OBSERVED_SESSION_TRACE_LIMIT = 8_192;
+const OBSERVED_TRACE_CONTEXT_LIMIT = 16_384;
+const observedToolCallKeys = new Map<string, true>();
+const observedSessionTraces = new Map<string, { traceId: string; startedAtMs: number }>();
+const observedTraceContexts = new Map<string, { sessionKey?: string; project?: string; workflowKey?: string; startedAtMs: number }>();
+
+function rememberBoundedValue<T>(map: Map<string, T>, key: string, value: T, limit: number): void {
+  if (!key) return;
+  map.delete(key);
+  map.set(key, value);
+  if (map.size <= limit) return;
+  const oldest = map.keys().next().value;
+  if (typeof oldest === "string") map.delete(oldest);
+}
+
+function rememberToolCorrelation(event: BridgeMetricEnd): void {
+  if (event.callKey && event.callKey !== "unknown") {
+    rememberBoundedValue(observedToolCallKeys, event.callKey, true, OBSERVED_TOOL_CALL_LIMIT);
+  }
+  if (event.traceId) {
+    if (event.sessionKey && event.sessionKey !== "unknown") {
+      rememberBoundedValue(observedSessionTraces, event.sessionKey, {
+        traceId: event.traceId,
+        startedAtMs: event.startedAtMs,
+      }, OBSERVED_SESSION_TRACE_LIMIT);
+    }
+    rememberBoundedValue(observedTraceContexts, event.traceId, {
+      sessionKey: event.sessionKey !== "unknown" ? event.sessionKey : undefined,
+      project: event.project !== "unknown" ? event.project : undefined,
+      workflowKey: event.workflowKey !== "unscoped" && event.workflowKey !== "unknown" ? event.workflowKey : undefined,
+      startedAtMs: event.startedAtMs,
+    }, OBSERVED_TRACE_CONTEXT_LIMIT);
+  }
+}
 
 function rememberRecentToolMetric(event: BridgeMetricEnd): void {
   recentToolMetricOverlay.push(event);
@@ -215,55 +245,9 @@ onObservabilityPersistenceAck((timing) => {
   if (index >= 0) recentToolMetricOverlay.splice(index, 1);
 });
 
-function tableColumns(database: DatabaseSync, table: string): Set<string> {
-  return new Set(database.prepare(`PRAGMA table_info(${table})`).all()
-    .flatMap((row) => typeof row.name === "string" ? [row.name] : []));
-}
-
-function ensureToolCallProfileColumns(database: DatabaseSync): void {
-  const columns = tableColumns(database, "tool_calls");
-  const additions = [
-    ["observability_epoch", "TEXT"],
-    ["runtime_boot_id", "TEXT"],
-    ["trace_id", "TEXT"],
-    ["workflow_key", "TEXT"],
-    ["task_key", "TEXT"],
-    ["caller", "TEXT"],
-    ["model", "TEXT"],
-    ["reasoning_effort", "TEXT"],
-    ["client_name", "TEXT"],
-    ["session_key", "TEXT"],
-    ["host_parent_session_key", "TEXT"],
-    ["project", "TEXT"],
-    ["related_project", "TEXT"],
-    ["routing_status", "TEXT"],
-    ["mssr_eligible", "INTEGER"],
-    ["operation_subject", "TEXT"],
-    ["result_ok", "INTEGER"],
-    ["result_code", "INTEGER"],
-    ["result_status", "TEXT"],
-    ["host_agent", "TEXT"],
-    ["host_variant", "TEXT"],
-    ["message_key", "TEXT"],
-    ["call_key", "TEXT"],
-    ["project_key", "TEXT"],
-  ] as const;
-  for (const [name, type] of additions) {
-    if (!columns.has(name)) database.exec(`ALTER TABLE tool_calls ADD COLUMN ${name} ${type};`);
-  }
-}
-
 function ensureDirs() {
   fs.mkdirSync(metricsDir, { recursive: true });
   fs.mkdirSync(logsDir, { recursive: true });
-}
-
-function loadSqlite(): SqliteModule | null {
-  try {
-    return require("node:sqlite") as SqliteModule;
-  } catch {
-    return null;
-  }
 }
 
 function getDb(): DatabaseSync | null {
@@ -272,7 +256,7 @@ function getDb(): DatabaseSync | null {
 
   const readOnly = process.env.BRIDGE_MCP_METRICS_READONLY === "1";
   if (!readOnly) ensureDirs();
-  const sqlite = loadSqlite();
+  const sqlite = loadObservabilitySqlite();
   if (!sqlite) {
     db = null;
     return null;
@@ -291,89 +275,8 @@ function getDb(): DatabaseSync | null {
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
     PRAGMA wal_autocheckpoint = 0;
-    CREATE TABLE IF NOT EXISTS tool_calls (
-      id TEXT PRIMARY KEY,
-      started_at TEXT NOT NULL,
-      ended_at TEXT NOT NULL,
-      duration_ms INTEGER NOT NULL,
-      tool TEXT NOT NULL,
-      ok INTEGER NOT NULL,
-      error TEXT,
-      input_keys TEXT,
-      output_chars INTEGER NOT NULL,
-      server_name TEXT NOT NULL,
-      server_version TEXT NOT NULL,
-      pid INTEGER NOT NULL,
-      hostname TEXT NOT NULL,
-      platform TEXT NOT NULL,
-      cwd TEXT NOT NULL,
-      observability_epoch TEXT,
-      runtime_boot_id TEXT,
-      trace_id TEXT,
-      workflow_key TEXT,
-      task_key TEXT,
-      caller TEXT,
-      model TEXT,
-      reasoning_effort TEXT,
-      client_name TEXT,
-      session_key TEXT,
-      host_parent_session_key TEXT,
-      project TEXT,
-      related_project TEXT,
-      routing_status TEXT,
-      mssr_eligible INTEGER,
-      operation_subject TEXT,
-      result_ok INTEGER,
-      result_code INTEGER,
-      result_status TEXT,
-      host_agent TEXT,
-      host_variant TEXT,
-      message_key TEXT,
-      call_key TEXT,
-      project_key TEXT
-    );
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_started_at ON tool_calls(started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_tool_started_at ON tool_calls(tool, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_ok ON tool_calls(ok);
-    CREATE VIEW IF NOT EXISTS tool_call_summary AS
-      SELECT
-        tool,
-        COUNT(*) AS calls,
-        SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END) AS ok_calls,
-        SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END) AS error_calls,
-        ROUND(AVG(duration_ms), 2) AS avg_duration_ms,
-        MAX(duration_ms) AS max_duration_ms,
-        MAX(started_at) AS last_started_at
-      FROM tool_calls
-      GROUP BY tool;
   `);
-  ensureToolCallProfileColumns(db);
-  db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_epoch_started_at ON tool_calls(observability_epoch, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_profile ON tool_calls(caller, model, reasoning_effort, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_trace_id ON tool_calls(trace_id);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_workflow_key ON tool_calls(workflow_key, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_runtime_boot_id ON tool_calls(runtime_boot_id, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_task_key ON tool_calls(task_key, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_client_name ON tool_calls(client_name, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_session_key ON tool_calls(session_key, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_host_parent_session_key ON tool_calls(host_parent_session_key, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_project ON tool_calls(project, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_related_project ON tool_calls(related_project, started_at);
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_routing_status ON tool_calls(routing_status, started_at);
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_tool_calls_call_key ON tool_calls(call_key) WHERE call_key IS NOT NULL AND call_key <> 'unknown';
-    CREATE INDEX IF NOT EXISTS idx_tool_calls_host_agent ON tool_calls(host_agent, started_at);
-  `);
-  insertToolCall = db.prepare(`
-    INSERT INTO tool_calls (
-      id, started_at, ended_at, duration_ms, tool, ok, error, input_keys,
-      output_chars, server_name, server_version, pid, hostname, platform, cwd,
-      observability_epoch, runtime_boot_id, trace_id, workflow_key, caller, model, reasoning_effort, client_name,
-      session_key, host_parent_session_key, project, routing_status, mssr_eligible, operation_subject,
-      task_key, related_project, result_ok, result_code, result_status,
-      host_agent, host_variant, message_key, call_key, project_key
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+  ensureMetricsSqliteSchema(db);
   return db;
 }
 
@@ -511,14 +414,12 @@ export function finishToolMetric(
     ...result,
   };
 
+  rememberToolCorrelation(event);
   if (!metricsEnabled) return event;
   rememberRecentToolMetric(event);
 
-  // Initialize the read-side schema once. Durable JSONL/SQLite writes are
-  // delegated to the shared single-writer worker so transport liveness never
-  // waits on disk or a SQLite writer lock.
-  const database = getDb();
-  if (!database || !insertToolCall) return event;
+  // Durable JSONL/SQLite writes are delegated to the shared single-writer
+  // worker so transport liveness never waits on disk or a SQLite writer lock.
   const endedAtIso = endedAt.toISOString();
   enqueueObservabilityPersistence({
     kind: "metric",
@@ -600,23 +501,14 @@ export function finishToolMetric(
 }
 
 export function hasObservedToolCall(callKey: string): boolean {
-  if (recentToolMetricOverlay.some((event) => event.callKey === callKey)) return true;
-  const database = getDb();
-  if (!database) return false;
-  return Boolean(database.prepare("SELECT id FROM tool_calls WHERE call_key = ? AND call_key IS NOT NULL AND call_key <> 'unknown' LIMIT 1").get(callKey));
+  if (!callKey || callKey === "unknown") return false;
+  return observedToolCallKeys.has(callKey) || recentToolMetricOverlay.some((event) => event.callKey === callKey);
 }
 
 export function resolveObservedSessionTrace(sessionKey: string): string | undefined {
-  const recent = [...recentToolMetricOverlay].reverse().find((event) => event.sessionKey === sessionKey && event.traceId);
-  if (recent?.traceId) return recent.traceId;
-  const database = getDb();
-  if (!database) return undefined;
-  const row = database.prepare(`
-    SELECT trace_id FROM tool_calls
-    WHERE session_key = ? AND trace_id IS NOT NULL AND trace_id <> ''
-    ORDER BY started_at DESC LIMIT 1
-  `).get(sessionKey);
-  return typeof row?.trace_id === "string" ? row.trace_id : undefined;
+  const observed = observedSessionTraces.get(sessionKey);
+  if (observed?.traceId) return observed.traceId;
+  return [...recentToolMetricOverlay].reverse().find((event) => event.sessionKey === sessionKey && event.traceId)?.traceId;
 }
 
 export function resolveObservedTraceContext(traceId: string): {
@@ -624,6 +516,14 @@ export function resolveObservedTraceContext(traceId: string): {
   project?: string;
   workflowKey?: string;
 } {
+  const observed = observedTraceContexts.get(traceId);
+  if (observed) {
+    return {
+      sessionKey: observed.sessionKey,
+      project: observed.project,
+      workflowKey: observed.workflowKey,
+    };
+  }
   const recent = [...recentToolMetricOverlay].reverse().find((event) => event.traceId === traceId);
   if (recent) {
     return {
@@ -632,8 +532,18 @@ export function resolveObservedTraceContext(traceId: string): {
       workflowKey: recent.workflowKey !== "unscoped" && recent.workflowKey !== "unknown" ? recent.workflowKey : undefined,
     };
   }
+  return {};
+}
+
+export function resolvePersistedObservedTraceContext(traceId: string): {
+  sessionKey?: string;
+  project?: string;
+  workflowKey?: string;
+} {
+  const remembered = resolveObservedTraceContext(traceId);
+  if (remembered.sessionKey || remembered.project || remembered.workflowKey) return remembered;
   const database = getDb();
-  if (!database) return {};
+  if (!database) return remembered;
   const row = database.prepare(`
     SELECT session_key, project, workflow_key
     FROM tool_calls
@@ -649,11 +559,11 @@ export function resolveObservedTraceContext(traceId: string): {
 }
 
 export function getMetricsStatus() {
-  const sqlite = getDb();
+  const sqliteAvailable = metricsEnabled && fs.existsSync(sqlitePath) && Boolean(loadObservabilitySqlite());
   const epoch = getMssrObservabilityEpoch();
   return {
     enabled: metricsEnabled,
-    sqliteAvailable: Boolean(sqlite),
+    sqliteAvailable,
     sqlitePath,
     jsonlPath,
     metricsDir,
@@ -1820,6 +1730,8 @@ export function closeMetricsForTests(): void {
   closeObservabilityPersistenceForTests();
   if (db) db.close();
   db = undefined;
-  insertToolCall = null;
   recentToolMetricOverlay.length = 0;
+  observedToolCallKeys.clear();
+  observedSessionTraces.clear();
+  observedTraceContexts.clear();
 }

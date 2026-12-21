@@ -1,0 +1,22 @@
+# Continuidad de tareas en Bridge y MSSR
+
+Revisión del 21 de diciembre de 2026. Diseño pendiente de implementación. No hay suscripción, entrega ni reactivación verificada en esta cuenta.
+
+## Evidencia local
+
+- Un aviso de inactividad llegó al ejecutar Git en la traza MSSR mssr-20261221200406-2b3bf91d-6de. Su llegada dependió de otra llamada. El aviso no determina si la tarea terminó.
+- El manifiesto declara SDK ^1.30.0. Instalados SDK 1.32.2, core y server 2.4.0 y node 2.1.2. La búsqueda literal de events/subscribe en src y distribuciones JS/TS no encontró un manejador. Confirmar en una instancia aislada por negociación de capacidades.
+- Para la primera prueba usar la finalización observable de un trabajo de prueba con identificador propio. Evitar inferirla del tiempo de silencio. MSSR evalúa la evidencia. Bridge controla la entrega. Sala conserva los acuses.
+
+## Prueba de aceptación Web
+
+1. Verificar elegibilidad de la conversación en la nube y permisos del espacio. Anunciar events mediante initialize o server/discover según el protocolo. Verificar events/list y el filtro por trabajo.
+2. Solicitar seguimiento de un único trabajo. Exigir events/subscribe real del cliente y comprobar el callback HTTPS antes de persistir. Restringir destino y redirecciones. Proteger secreto y URL, sin guardarlos en trazas.
+3. Terminar el trabajo luego de cerrar el turno. Conservar ID de evento y renovar firma en reintentos transitorios con límite. No reintentar 410 o 413. Validar que el chat responda una vez con el ID esperado sin otro mensaje humano. Un 2xx solo acredita transporte.
+4. Repetir con duplicados, filtro ajeno, reinicio, vencimiento y events/unsubscribe. Comprobar que no hay acciones adicionales ni entregas posteriores a la baja.
+
+## Prueba independiente en Codex
+
+Evaluar Stop con una tarea autorizada aún pendiente, proceso ya finalizado y evidencia verificable. Limitar a una continuación por turno y respetar stop_hook_active, cancelación y bloqueos. Un hook interviene en el ciclo de vida del host. Probar por separado el inicio desde reposo. Una skill puede guiar la revisión al arrancar.
+
+[Eventos MCP](https://developers.openai.com/plugins/build/mcp-events) · [Hooks](https://developers.openai.com/codex/hooks/)

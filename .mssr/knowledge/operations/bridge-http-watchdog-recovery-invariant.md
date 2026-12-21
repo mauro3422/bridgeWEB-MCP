@@ -10,4 +10,6 @@ Append allowlisted events to `ProjectRoot/logs/bridge-watchdog-lifecycle.jsonl`:
 
 Match the actual Node executable and expected HTTP entrypoint, including paths with spaces/quotes; reject unrelated port owners. Test identity regressions in isolation; never touch production listeners.
 
+Hot edits need restart preserving HTTP/tunnel; duplicate checks accept only real `-File`/`&`/`.` launches; singleton mutex is final guard.
+
 `BridgeCodeRoot` is the package/source/generated/installed authority for the supervised HTTP child's release and self-release audits. Pass it as `BRIDGE_MCP_CODE_ROOT`; release consistency and Bridge-owned release claims use it while the child working directory remains `ProjectRoot`. Pass `ProjectRoot` as `BRIDGE_MCP_PROJECT_ROOT` so data-backed checks and telemetry smokes use the runtime/data owner when verification runs from the code checkout. Keep logs, runtime state, workspace/project discovery, tunnel files, and restart request/ack files under `ProjectRoot`.

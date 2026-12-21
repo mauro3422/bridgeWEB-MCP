@@ -248,7 +248,10 @@ function getBaseCommand(command: string): string {
   return first.replace(/^["']|["']$/g, "").toLowerCase();
 }
 
+import { checkBambuCommand } from "./bambu-policy.js";
+
 export function assertCommandAllowed(command: string) {
+  checkBambuCommand(command);
   const base = getBaseCommand(command);
   const blocked = blockedCommands.has(base) ? base : blockedCommandInShellText(command);
   if (blocked) throw new Error(`Command blocked by bridge-mcp policy: ${blocked}`);

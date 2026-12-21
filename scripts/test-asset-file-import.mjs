@@ -65,6 +65,31 @@ try {
  const blend=await reg.call("asset_import_files",{files:[{download_url:base+"/blend",file_id:"blend-fixture",mime_type:"application/octet-stream",file_name:"fixture.blend"}],targets:[{outputPath:blendTarget,expectedBytes:compressedBlend.length,expectedSha256:sha(compressedBlend)}]});
  assert.equal(blend.saved[0].sha256,sha(compressedBlend));
  assert.deepEqual(fs.readFileSync(blendTarget),compressedBlend);
+ const beforePreflight=requestCount;
+ const dryTarget=path.join(sandbox,"dry-run","preview.png");
+ const dryManifest=path.join(sandbox,"dry-run","manifest.json");
+ const preflight=await reg.call("asset_import_files",{
+  files:[{...files[0],download_url:pinnedBase+"/img?token=DRY_RUN_SECRET"}],
+  targets:[{outputPath:dryTarget,expectedBytes:png.length,expectedSha256:sha(png)}],
+  manifestPath:dryManifest,preflightOnly:true
+ });
+ assert.equal(preflight.policyPassed,true);
+ assert.equal(preflight.downloadChecked,false);
+ assert.equal(preflight.integrityVerified,false);
+ assert.equal(preflight.sources[0].hostname,"asset-import-test.invalid");
+ assert.equal(preflight.sources[0].expectedSha256,sha(png));
+ assert(!JSON.stringify(preflight).includes("DRY_RUN_SECRET"));
+ assert.equal(requestCount,beforePreflight,"preflight must not download");
+ assert(!fs.existsSync(path.dirname(dryTarget)),"preflight must not create target directories");
+ const mixedTargets=[path.join(sandbox,"first.png"),path.join(sandbox,"second.png")];
+ const forbidden={...files[1],download_url:"https://oaisdmntprbrazilsouth.blob.core.windows.net/file?token=BLOCKED_SECRET"};
+ for(const preflightOnly of [false,true]){
+  await assert.rejects(reg.call("asset_import_files",{files:[files[0],forbidden],targets:mixedTargets.map(outputPath=>({outputPath})),preflightOnly}),
+    e=>e.message.includes("hostname not allowlisted")&&!e.message.includes("BLOCKED_SECRET"));
+ }
+ assert.equal(requestCount,beforePreflight,"mixed rejected batch must not download its first item");
+ assert(mixedTargets.every(p=>!fs.existsSync(p)));
+ assert.equal(schema.inputSchema.properties.preflightOnly.type,"boolean");
  const beforeUnknownHost=requestCount;
  await assert.rejects(reg.call("asset_import_files",{files:[{download_url:"https://files.oaiusercontent.com.attacker.invalid/file?token=PRIVATE_TEST",file_id:"unknown-host"}],targets:[{outputPath:path.join(sandbox,"unknown.gif")}]}),e=>e.message.includes("files.oaiusercontent.com.attacker.invalid")&&!e.message.includes("PRIVATE_TEST")&&!e.message.includes("/file?"));
  assert.equal(requestCount,beforeUnknownHost);

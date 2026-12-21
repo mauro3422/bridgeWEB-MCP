@@ -32,6 +32,7 @@ const input = z.object({
   targets: z.array(targetParam).min(1).max(MAX_FILES),
   manifestPath: z.string().optional(),
   overwrite: z.boolean().default(false),
+  preflightOnly: z.boolean().default(false),
 });
 
 const blockedIpv4 = new BlockList();
@@ -130,10 +131,10 @@ function detectMime(h: Buffer): string {
   if (h.subarray(0,6).toString("ascii") === "BLENDER") return "application/x-blender";
   return "application/octet-stream";
 }
-async function transferOne(file: z.infer<typeof fileParam>, target: z.infer<typeof targetParam>, byteBudget: number) {
+async function transferOne(file: z.infer<typeof fileParam>, target: z.infer<typeof targetParam>, byteBudget: number, checked: CheckedUrl) {
   const outputPath = resolveToolPath(target.outputPath, { access:"write" });
   const temp = outputPath + ".incoming-" + crypto.randomUUID();
-  const { url, addresses } = await checkUrl(file.download_url);
+  const { url, addresses } = checked;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), CHUNK_TIMEOUT);
   let response: http.IncomingMessage | undefined;
@@ -195,12 +196,21 @@ async function importFiles(args: z.infer<typeof input>) {
     try { await fs.access(p); throw new Error("Existing destination: " + p); }
     catch(e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
   }
+  // Validate the entire batch before contacting any download endpoint; pin DNS results.
+  // A dry-run receipt never authorizes a later import: each actual call revalidates.
+  const checked = await Promise.all(args.files.map(file => checkUrl(file.download_url)));
+  if (args.preflightOnly) return {
+    preflightOnly: true, policyPassed: true, downloadChecked: false, integrityVerified: false, count: checked.length,
+    sources: checked.map(({url, addresses}, i) => ({hostname: url.hostname, resolvedAddressCount: addresses.length,
+      expectedSha256: args.targets[i]!.expectedSha256 ?? null, expectedBytes: args.targets[i]!.expectedBytes ?? null})),
+    note: "URL/DNS/path policy only; no download or write. Import revalidates.",
+  };
   const staged: Stage[] = [];
   const committed: string[] = [];
   let remainingBytes = MAX_TOTAL;
   try {
     for (let i=0; i<args.files.length; i++) {
-      const x = await transferOne(args.files[i]!, args.targets[i]!, Math.min(MAX_FILE, remainingBytes));
+      const x = await transferOne(args.files[i]!, args.targets[i]!, Math.min(MAX_FILE, remainingBytes), checked[i]!);
       staged.push(x);
       remainingBytes -= x.bytes;
     }
@@ -227,12 +237,12 @@ export const assetFileToolModule: BridgeToolModule = {
  name:"asset-files",
  tools:[{
   name:"asset_import_files",
-  description:"Import ChatGPT-authorized files (images, audio, video, documents, archives, .blend, other bytes) to safe authorized local paths. Use ChatGPT file attachments/generations as top-level file parameters; the host resolves file_id/download_url automatically. No manual Base64, execution, installation or decompression. HTTPS allowlisted download, streamed atomic staging, SHA-256 and receipt. Maximum 512 MiB per file / 1 GiB batch; no execution or installation.",
+  description:"Import ChatGPT-authorized files (images, audio, video, documents, archives, .blend, other bytes) to safe authorized local paths. Use ChatGPT file attachments/generations as top-level file parameters; the host resolves file_id/download_url automatically. No manual Base64, execution, installation or decompression. HTTPS allowlisted download, streamed atomic staging, SHA-256 and receipt. Maximum 512 MiB per file / 1 GiB batch; no execution or installation. preflightOnly checks batch URL/DNS/path policy without downloads or writes; does not verify source availability or bytes.",
   inputSchema:{
    type:"object",properties:{
     files:{type:"array",minItems:1,maxItems:MAX_FILES,items:{type:"object",properties:{download_url:{type:"string"},file_id:{type:"string"},mime_type:{type:"string"},file_name:{type:"string"}},required:["download_url","file_id"],additionalProperties:false}},
     targets:{type:"array",minItems:1,maxItems:MAX_FILES,items:{type:"object",properties:{outputPath:{type:"string"},expectedSha256:{type:"string",pattern:"^[a-fA-F0-9]{64}$"},expectedBytes:{type:"number",minimum:0,maximum:MAX_FILE}},required:["outputPath"],additionalProperties:false}},
-    manifestPath:{type:"string"},overwrite:{type:"boolean",default:false}
+    manifestPath:{type:"string"},overwrite:{type:"boolean",default:false},preflightOnly:{type:"boolean",default:false}
    },required:["files","targets"],additionalProperties:false
   }, _meta:{"openai/fileParams":["files"]},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}
  }],

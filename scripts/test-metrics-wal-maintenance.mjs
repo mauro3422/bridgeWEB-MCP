@@ -34,6 +34,8 @@ const bootstrapArgs = {
   reasoningEffort: "unknown",
   stage: "verify",
   workflowKey: "metrics-wal-maintenance-regression",
+  responseMode: "compact",
+  diagnosticSections: ["timing"],
   maxSkills: 6,
 };
 const bootstrap = await registry.call("skill_bootstrap", bootstrapArgs);

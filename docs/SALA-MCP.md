@@ -1,0 +1,16 @@
+# Sala MCP y servidores locales
+
+La escritura sala_registrar se clasifica en MSSR como persistencia. Usar una traza activa y compatible. Probar con node scripts/test-sala-registry.mjs y node scripts/test-sala-hot.mjs. Si la respuesta es ambigua, consultar el historial antes de reintentar.
+
+Con monitor y panelLocal activos en data/dot-alertas/sala.json, la lectura periódica del Bridge intenta iniciar el servidor local en 127.0.0.1:18763 solo si el puerto está libre. Espera tres minutos entre intentos. Para mantenimiento intencional del visor, poner panelLocal en false antes de cerrarlo. Un puerto ocupado no garantiza que la Sala responda. Verificar /estado. El panel muestra los últimos controles declarados, con hasta cinco anteriores por alias desde esta actualización. El registro no demuestra actividad por sí solo.
+
+El Bridge HTTP incluye un gestor de procesos MCP stdio. Sala usa scripts/sala-server.mjs y el CLI JSON scripts/sala_mcp.py por entrada estándar sin shell. La base de Sala es compartida. Las identidades son declaradas. La ruta habitual no necesita CMD.
+
+- sala_consultar recibe accion bandeja con alias, historial con tarea, sesiones o estado. Paginar con offset usando siguiente.
+- sala_registrar recibe alias y accion acuse con id sala-N, control con tarea y sesion pública opcional, mensaje con destino, tarea y texto, pase con agente, etapa, ref numérica y texto, o vincular con propia y exclusivaConfirmada para Dot.
+- Si el catálogo está en caché, bridge_tool_query delega a sala_consultar y mcp_local_consultar. bridge_tool_action delega a sala_registrar y mcp_local_gestionar con confirmToolName igual a toolName. Pasar traceId exterior en solicitudes gestionadas.
+- mcp_local_consultar con {} lista servidores. Con {"servidor":"sala"} inicia si hace falta y actualiza el catálogo de herramientas. mcp_local_gestionar con {"accion":"reiniciar","servidor":"sala","confirmar":"sala"} reinicia solo Sala si está libre. desconectar cierra ese enlace. No reinicia la web de Sala ni Dot.
+- Alta local de confianza en data/mcp-local/servers.json. Archivo JSON con una lista de objetos de la forma {"id":"ejemplo","command":"RUTA_ABSOLUTA_NODE_O_PYTHON","script":"RUTA_ABSOLUTA_SCRIPT","sha256":"HUELLA_HEX_MINUSCULA","tools":["ping"]}. No sobrescribir otros registros. Solo scripts stdio confiables .js, .mjs, .cjs o .py, sin argumentos adicionales. Verificar origen, dependencias y huella local antes de habilitar. El registro equivale a permiso de ejecución local. No pasar credenciales. No hay aislamiento del sistema operativo. Para nuevos proveedores se lee en cada consulta. Si cambia un proveedor abierto, reiniciarlo por ID. Para retirarlo, desconectar y quitarlo del archivo.
+- Llamada externa mcp_local_gestionar con {"accion":"llamar","servidor":"ejemplo","herramienta":"ping","datos":{},"confirmar":"ejemplo.ping"}. No se reintentan escrituras automáticamente. Los catálogos se consultan mediante el gestor. No se agregan funciones nativas al catálogo estático del cliente. No administra proveedores remotos OAuth, HTTP ni integraciones antiguas ajenas al gestor.
+
+Pruebas aisladas con node scripts/test-sala-hot.mjs desde el repositorio. Respaldo en .runtime/sala-mcp-1812/antes. Las instrucciones de docs/DOT-SALA-OPERACION.md con CMD quedan como alternativa manual local.

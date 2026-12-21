@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import { getBridgeToolProfile } from "./tool-portability.js";
 import { createHash, randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
 import { Worker } from "node:worker_threads";
 import {
   analyzeMssrTelemetry,
@@ -34,7 +33,7 @@ import {
 } from "@mssr/core";
 import { SERVER_NAME, SERVER_VERSION } from "./config.js";
 import { measureRuntimeSync } from "./runtime-stall-diagnostics.js";
-import { getPendingTraceToolRowsSince, getTraceToolEvidence, resolveObservedTraceContext } from "./metrics.js";
+import { getPendingTraceToolRowsSince, getTraceToolEvidence, resolveObservedTraceContext, resolvePersistedObservedTraceContext } from "./metrics.js";
 import {
   closeObservabilityPersistenceForTests,
   enqueueObservabilityPersistence,
@@ -42,6 +41,7 @@ import {
   onObservabilityPersistenceAck,
 } from "./observability-persistence.js";
 import { normalizeModelIdentifier, RUNTIME_BOOT_ID } from "./runtime-identity.js";
+import { ensureMssrSqliteSchema, loadObservabilitySqlite } from "./observability-sqlite-schema.js";
 import {
   getMssrObservabilityEpoch,
   mssrObservabilityStatePath,
@@ -59,9 +59,6 @@ type DatabaseSync = {
   exec: (sql: string) => void;
   prepare: (sql: string) => StatementSync;
   close: () => void;
-};
-type SqliteModule = {
-  DatabaseSync: new (filename: string, options?: { readOnly?: boolean }) => DatabaseSync;
 };
 
 export {
@@ -176,7 +173,6 @@ export type PersistedMssrTraceState = {
   updatedAt: number;
 };
 
-const require = createRequire(import.meta.url);
 const observatoryEnabled = process.env.BRIDGE_MCP_METRICS_ENABLED !== "0";
 const metricsDir = path.resolve(process.env.BRIDGE_MCP_METRICS_DIR || path.join(process.cwd(), "data"));
 const logsDir = path.resolve(process.env.BRIDGE_MCP_LOG_DIR || path.join(process.cwd(), "logs"));
@@ -205,9 +201,15 @@ function rememberMssrPersistenceTiming(timing: MssrPersistenceTiming): void {
   recentMssrPersistenceTimings.push(timing);
   if (recentMssrPersistenceTimings.length > 20) recentMssrPersistenceTimings.splice(0, recentMssrPersistenceTimings.length - 20);
 }
-let insertEvent: StatementSync | null = null;
 const recentMssrEventOverlay: MssrStoredEvent[] = [];
 const RECENT_MSSR_EVENT_OVERLAY_LIMIT = 2_000;
+const MEMORY_MSSR_EVENT_INDEX_LIMIT = 20_000;
+const MEMORY_MSSR_TRACE_CACHE_LIMIT = 256;
+const MEMORY_MSSR_TRACE_EVENT_LIMIT = 2_000;
+const MEMORY_MSSR_ROUTE_LIMIT = 2_048;
+const memoryMssrEventsById = new Map<string, MssrStoredEvent>();
+const memoryMssrTraceEvents = new Map<string, MssrStoredEvent[]>();
+const memoryMssrRouteEvents: MssrStoredEvent[] = [];
 const ephemeralTraceWorkingMemory = new Map<string, MssrTraceWorkingMemory>();
 const skillMaintenanceProjectionPendingEventIds = new Set<string>();
 
@@ -216,6 +218,51 @@ function rememberRecentMssrEvent(event: MssrStoredEvent): void {
   if (recentMssrEventOverlay.length > RECENT_MSSR_EVENT_OVERLAY_LIMIT) {
     recentMssrEventOverlay.splice(0, recentMssrEventOverlay.length - RECENT_MSSR_EVENT_OVERLAY_LIMIT);
   }
+  rememberMssrEventForMemoryReads(event);
+}
+
+function rememberMssrEventForMemoryReads(event: MssrStoredEvent): void {
+  memoryMssrEventsById.delete(event.id);
+  memoryMssrEventsById.set(event.id, event);
+  if (memoryMssrEventsById.size > MEMORY_MSSR_EVENT_INDEX_LIMIT) {
+    const oldestId = memoryMssrEventsById.keys().next().value;
+    if (typeof oldestId === "string") memoryMssrEventsById.delete(oldestId);
+  }
+  if (validTraceId(event.traceId)) {
+    const cached = memoryMssrTraceEvents.get(event.traceId) ?? [];
+    if (!cached.some((item) => item.id === event.id)) cached.push(event);
+    if (cached.length > MEMORY_MSSR_TRACE_EVENT_LIMIT) {
+      cached.splice(0, cached.length - MEMORY_MSSR_TRACE_EVENT_LIMIT);
+    }
+    memoryMssrTraceEvents.delete(event.traceId);
+    memoryMssrTraceEvents.set(event.traceId, cached);
+    if (memoryMssrTraceEvents.size > MEMORY_MSSR_TRACE_CACHE_LIMIT) {
+      const oldestTraceId = memoryMssrTraceEvents.keys().next().value;
+      if (typeof oldestTraceId === "string") memoryMssrTraceEvents.delete(oldestTraceId);
+    }
+  }
+  if (event.eventType === "route_planned" && validTraceId(event.traceId)) {
+    if (!memoryMssrRouteEvents.some((item) => item.id === event.id)) memoryMssrRouteEvents.push(event);
+    if (memoryMssrRouteEvents.length > MEMORY_MSSR_ROUTE_LIMIT) {
+      memoryMssrRouteEvents.splice(0, memoryMssrRouteEvents.length - MEMORY_MSSR_ROUTE_LIMIT);
+    }
+  }
+}
+
+function rememberHydratedTraceEvents(traceId: string, events: MssrStoredEvent[], replace: boolean): MssrStoredEvent[] {
+  const existing = replace ? [] : (memoryMssrTraceEvents.get(traceId) ?? []);
+  const merged = mergeStoredEvents(existing, events, MEMORY_MSSR_TRACE_EVENT_LIMIT);
+  memoryMssrTraceEvents.delete(traceId);
+  memoryMssrTraceEvents.set(traceId, merged);
+  if (memoryMssrTraceEvents.size > MEMORY_MSSR_TRACE_CACHE_LIMIT) {
+    const oldestTraceId = memoryMssrTraceEvents.keys().next().value;
+    if (typeof oldestTraceId === "string") memoryMssrTraceEvents.delete(oldestTraceId);
+  }
+  for (const event of events) {
+    memoryMssrEventsById.delete(event.id);
+    memoryMssrEventsById.set(event.id, event);
+  }
+  return merged;
 }
 
 onObservabilityPersistenceAck((timing) => {
@@ -267,9 +314,7 @@ function learningContextReason(value: unknown): MssrLearningContextSelection["re
   return "other";
 }
 
-function readMssrStoredTraceEvents(traceId: string, limit = 2_000): MssrStoredEvent[] {
-  if (!validTraceId(traceId)) return [];
-  const boundedLimit = Math.max(1, Math.min(2_000, Math.trunc(limit)));
+function hydrateMssrStoredTraceEvents(traceId: string): MssrStoredEvent[] {
   const database = getDb();
   const persisted = database
     ? database.prepare(`
@@ -279,10 +324,23 @@ function readMssrStoredTraceEvents(traceId: string, limit = 2_000): MssrStoredEv
         WHERE trace_id = ?
         ORDER BY occurred_at ASC
         LIMIT ?
-      `).all(traceId, boundedLimit).map(decodeRow)
+      `).all(traceId, MEMORY_MSSR_TRACE_EVENT_LIMIT).map(decodeRow)
     : [];
+  return rememberHydratedTraceEvents(traceId, persisted, true);
+}
+
+function readMssrStoredTraceEvents(traceId: string, limit = 2_000): MssrStoredEvent[] {
+  if (!validTraceId(traceId)) return [];
+  const boundedLimit = Math.max(1, Math.min(2_000, Math.trunc(limit)));
+  const cached = memoryMssrTraceEvents.get(traceId);
+  if (cached) {
+    memoryMssrTraceEvents.delete(traceId);
+    memoryMssrTraceEvents.set(traceId, cached);
+    return cached.slice(0, boundedLimit);
+  }
   const overlay = recentMssrEventOverlay.filter((event) => event.traceId === traceId);
-  return mergeStoredEvents(persisted, overlay, boundedLimit);
+  if (overlay.length > 0) return mergeStoredEvents([], overlay, boundedLimit);
+  return hydrateMssrStoredTraceEvents(traceId).slice(0, boundedLimit);
 }
 
 export function recordMssrProjectContextSelection(args: {
@@ -582,20 +640,12 @@ function ensureDirs(): void {
   fs.mkdirSync(logsDir, { recursive: true });
 }
 
-function loadSqlite(): SqliteModule | null {
-  try {
-    return require("node:sqlite") as SqliteModule;
-  } catch {
-    return null;
-  }
-}
-
 function getDb(): DatabaseSync | null {
   if (!observatoryEnabled) return null;
   if (db !== undefined) return db;
   const readOnly = process.env.BRIDGE_MCP_METRICS_READONLY === "1";
   if (!readOnly) ensureDirs();
-  const sqlite = loadSqlite();
+  const sqlite = loadObservabilitySqlite();
   if (!sqlite) {
     db = null;
     return null;
@@ -612,37 +662,8 @@ function getDb(): DatabaseSync | null {
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
     PRAGMA wal_autocheckpoint = 0;
-    CREATE TABLE IF NOT EXISTS mssr_events (
-      id TEXT PRIMARY KEY,
-      occurred_at TEXT NOT NULL,
-      trace_id TEXT NOT NULL,
-      event_type TEXT NOT NULL,
-      caller TEXT,
-      stage TEXT,
-      classification_mode TEXT,
-      skill_name TEXT,
-      required INTEGER,
-      ok INTEGER,
-      task_hash TEXT,
-      details_json TEXT NOT NULL,
-      server_name TEXT NOT NULL,
-      server_version TEXT NOT NULL,
-      pid INTEGER NOT NULL,
-      hostname TEXT NOT NULL,
-      platform TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_mssr_events_occurred_at ON mssr_events(occurred_at);
-    CREATE INDEX IF NOT EXISTS idx_mssr_events_trace ON mssr_events(trace_id, occurred_at);
-    CREATE INDEX IF NOT EXISTS idx_mssr_events_type ON mssr_events(event_type, occurred_at);
-    CREATE INDEX IF NOT EXISTS idx_mssr_events_skill ON mssr_events(skill_name, occurred_at);
   `);
-  insertEvent = db.prepare(`
-    INSERT INTO mssr_events (
-      id, occurred_at, trace_id, event_type, caller, stage, classification_mode,
-      skill_name, required, ok, task_hash, details_json, server_name,
-      server_version, pid, hostname, platform
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+  ensureMssrSqliteSchema(db);
   return db;
 }
 
@@ -760,11 +781,8 @@ export function recordMssrEvent(input: MssrEventInput): MssrStoredEvent {
     }, input.eventType),
   };
   rememberRecentMssrEvent(event);
+  if (!observatoryEnabled) return event;
 
-  // Initialize the read-side schema once, but never perform durable event I/O on
-  // the HTTP/MCP event loop. The worker is the only steady-state writer.
-  const database = getDb();
-  if (!database || !insertEvent) return event;
   const needsSkillMaintenanceProjection = event.eventType === "skill_decision"
     && (event.details.reasonCode === "redundant" || event.details.reasonCode === "irrelevant-domain");
   if (needsSkillMaintenanceProjection) skillMaintenanceProjectionPendingEventIds.add(event.id);
@@ -800,23 +818,13 @@ export function recordMssrEvent(input: MssrEventInput): MssrStoredEvent {
 }
 
 function hasMssrEvent(eventId: string): boolean {
-  if (recentMssrEventOverlay.some((event) => event.id === eventId)) return true;
-  const database = getDb();
-  if (!database) return false;
-  return Boolean(database.prepare("SELECT id FROM mssr_events WHERE id = ? LIMIT 1").get(eventId));
+  return Boolean(findMssrEventById(eventId));
 }
 
 function findMssrEventById(eventId: string): MssrStoredEvent | null {
-  const overlay = recentMssrEventOverlay.find((event) => event.id === eventId);
-  if (overlay) return overlay;
-  const database = getDb();
-  if (!database) return null;
-  const row = database.prepare(`
-    SELECT id, occurred_at, trace_id, event_type, caller, stage, classification_mode,
-           skill_name, required, ok, task_hash, details_json
-    FROM mssr_events WHERE id = ? LIMIT 1
-  `).get(eventId);
-  return row ? decodeRow(row) : null;
+  return memoryMssrEventsById.get(eventId)
+    ?? recentMssrEventOverlay.find((event) => event.id === eventId)
+    ?? null;
 }
 
 /** Persist one authenticated, privacy-bounded event emitted by an external MSSR host adapter. */
@@ -985,20 +993,18 @@ export function recordExternalMssrTelemetry(input: unknown): { event: MssrStored
 
 /** Correlate one host-observed MSSR route call only when exactly one lifecycle route occurred inside its bounded call window. */
 export function resolveExternalMssrRouteTrace(startedAt: string, endedAt: string, caller = "opencode-local"): string | undefined {
-  const database = getDb();
-  if (!database) return undefined;
   const startMs = Date.parse(startedAt);
   const endMs = Date.parse(endedAt);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs || endMs - startMs > 24 * 60 * 60_000) return undefined;
   const lower = new Date(startMs - 1_000).toISOString();
   const upper = new Date(endMs + 1_000).toISOString();
-  const rows = database.prepare(`
-    SELECT DISTINCT trace_id FROM mssr_events
-    WHERE caller = ? AND event_type = 'route_planned'
-      AND occurred_at >= ? AND occurred_at <= ?
-      AND trace_id NOT LIKE '__test_%'
-  `).all(caller, lower, upper);
-  return rows.length === 1 && typeof rows[0]?.trace_id === "string" ? rows[0].trace_id : undefined;
+  const traces = new Set<string>();
+  for (const event of memoryMssrRouteEvents) {
+    if (event.caller !== caller || event.occurredAt < lower || event.occurredAt > upper) continue;
+    if (event.traceId.startsWith("__test_")) continue;
+    traces.add(event.traceId);
+  }
+  return traces.size === 1 ? traces.values().next().value : undefined;
 }
 
 function routeSkills(value: unknown): Array<{ name: string; source?: string; required: boolean; score?: number }> {
@@ -1529,7 +1535,7 @@ function findPersistedMssrTraceCandidatesInner(args: Parameters<typeof findPersi
     // Session ownership comes from the latest metric/overlay, not the event
     // history. Reject an exact-session mismatch before decoding the trace.
     const observedContext = sessionKey && sessionKey !== "unknown"
-      ? resolveObservedTraceContext(row.trace_id) : undefined;
+      ? resolvePersistedObservedTraceContext(row.trace_id) : undefined;
     if (observedContext && observedContext.sessionKey !== sessionKey) continue;
     const state = readPersistedMssrTraceState(row.trace_id, observedContext);
     if (!state || state.closed || Date.now() - state.updatedAt > maxAgeMs) continue;
@@ -1992,14 +1998,19 @@ function observatoryStatus(dashboardProjection = false) {
       taskStorage: "sha256 fingerprint only",
       details: "bounded structured metadata with sensitive-key filtering",
     },
-    persistenceTiming: {
-      ...getObservabilityPersistenceStatus(),
-      recent: getObservabilityPersistenceStatus().recent.filter((item) => item.kind === "mssr").slice(-12),
-      recentOverlayEvents: recentMssrEventOverlay.length,
-      note: "Durable MSSR persistence runs in the shared observability worker; aggregate SQLite counts can lag the in-process overlay while writes are pending.",
-    },
+    persistenceTiming: getMssrObservatoryLivePersistenceTiming(),
     totals,
     activeTotals,
+  };
+}
+
+export function getMssrObservatoryLivePersistenceTiming() {
+  const status = getObservabilityPersistenceStatus();
+  return {
+    ...status,
+    recent: status.recent.filter((item) => item.kind === "mssr").slice(-12),
+    recentOverlayEvents: recentMssrEventOverlay.length,
+    note: "Durable MSSR persistence runs in the shared observability worker; aggregate SQLite counts can lag the in-process overlay while writes are pending.",
   };
 }
 
@@ -3713,7 +3724,9 @@ export function closeMssrObservatoryForTests(): void {
   closeObservabilityPersistenceForTests();
   if (db) db.close();
   db = undefined;
-  insertEvent = null;
   recentMssrEventOverlay.length = 0;
+  memoryMssrEventsById.clear();
+  memoryMssrTraceEvents.clear();
+  memoryMssrRouteEvents.length = 0;
   resetMssrObservabilityEpochForTests();
 }

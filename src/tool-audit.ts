@@ -206,6 +206,10 @@ function frictionPriority(level: MssrToolFrictionOperationalProjection["level"] 
   return 2;
 }
 
+// Explicit general-purpose entry points, independent of the lifecycle role.
+// Counts indicate where to investigate. They cannot identify repeated operations.
+const generalExecution = new Set(["run_command", "terminal_start", "work_begin", "blender_execute_code", "blender_batch_script"]);
+
 export function buildToolAudit(
   tools: readonly BridgeToolSchema[],
   snapshot: ToolAuditMetricSnapshot,
@@ -321,6 +325,20 @@ export function buildToolAudit(
       rawErrorTextReturned: false,
       evidence: "bounded aggregate metrics, redacted error categories, and sanitized stable failure signatures",
     },
+    promotionReview: filtered.filter(item =>
+      item.evidence.calls >= 3 && item.evidence.uniqueSessions >= 2 &&
+      (generalExecution.has(item.tool) || item.metadata.role === "provider-proxy" ||
+        item.metadata.role === "fallback" || item.metadata.role === "experimental" ||
+        item.maintenanceFriction?.signal === "repeated-friction"))
+      .sort((a,b) => b.evidence.calls - a.evidence.calls).slice(0, Math.min(10, args.limit)).map(item => ({
+        tool: item.tool, calls: item.evidence.calls, sessions: item.evidence.uniqueSessions,
+        projects: item.evidence.uniqueProjects,
+        preferred: item.metadata.preferredTool ?? item.metadata.aliasOf,
+        action: item.maintenanceFriction?.signal === "repeated-friction" ? "review-repair" :
+          item.metadata.role === "experimental" ? "review-stabilization" :
+          item.metadata.role === "provider-proxy" ? "inspect-provider-coverage" : "identify-shared-operation",
+        requires: "Confirm same operation, compare dedicated tools and test before promotion.",
+      })),
     items: returnedItems,
   };
 }

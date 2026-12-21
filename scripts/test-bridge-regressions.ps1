@@ -38,9 +38,11 @@ Invoke-Check "watchdog requires sustained unreadiness before restarting a live B
   $watchdogText = Get-Content -LiteralPath "scripts\start-bridge-http-watchdog.ps1" -Raw
   $requiredFragments = @(
     '[int]$AliveReadinessGraceSeconds = 90',
+    '[int]$StartupReadinessGraceSeconds = 180',
     '$bridgeReadinessFailureStartedAt = $null',
     '[int]$TunnelAliveReadinessGraceSeconds = 90',
-    'if (Test-BridgeReadinessRecoveryDue -ProcessAlive $bridgeProcessAlive -Failures $bridgeReadinessFailures -FailureAgeSeconds $bridgeReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $AliveReadinessGraceSeconds)',
+    '$bridgeReadinessGraceSeconds = Get-BridgeReadinessGraceSeconds -HasBeenReady $bridgeHasBeenReady -AliveGraceSeconds $AliveReadinessGraceSeconds -StartupGraceSeconds $StartupReadinessGraceSeconds',
+    'if (Test-BridgeReadinessRecoveryDue -ProcessAlive $bridgeProcessAlive -Failures $bridgeReadinessFailures -FailureAgeSeconds $bridgeReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $bridgeReadinessGraceSeconds)',
     'if (Test-BridgeReadinessRecoveryDue -ProcessAlive $tunnelProcessAlive -Failures $tunnelReadinessFailures -FailureAgeSeconds $tunnelReadinessFailureAgeSeconds -FailureThreshold $ConsecutiveFailureThreshold -GraceSeconds $TunnelAliveReadinessGraceSeconds)',
     'auto-restart-http-$bridgeRecoveryReason',
     'readinessFailureAgeSeconds = $ReadinessFailureAgeSeconds',
@@ -53,6 +55,33 @@ Invoke-Check "watchdog requires sustained unreadiness before restarting a live B
   if ($watchdogText.Contains($legacyImmediateThreshold)) { throw "watchdog still restarts a live Bridge immediately at the raw failure threshold" }
   & (Join-Path $PSScriptRoot "test-bridge-tunnel-readiness-policy.ps1")
   Write-Host "  OK live Bridge and tunnel readiness stalls use sustained grace before restart"
+}
+
+Invoke-Check "watchdog duplicate detection ignores commands that only mention the script path" {
+  $watchdogPath = (Resolve-Path -LiteralPath ".\scripts\start-bridge-http-watchdog.ps1").Path
+  $tokens = $null
+  $parseErrors = $null
+  $ast = [System.Management.Automation.Language.Parser]::ParseFile($watchdogPath, [ref]$tokens, [ref]$parseErrors)
+  if ($parseErrors.Count -gt 0) { throw "watchdog PowerShell parse failed" }
+  $functionAst = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Test-WatchdogProcessCommandLine"
+  }, $true)
+  if (-not $functionAst) { throw "Test-WatchdogProcessCommandLine function not found" }
+  Invoke-Expression $functionAst.Extent.Text
+
+  $actualFileInvocation = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "D:\Dev\bridge-mcp\scripts\start-bridge-http-watchdog.ps1" -ProjectRoot "D:\Dev\bridge-mcp" -Profile "bridge-local-http"'
+  $actualCommandInvocation = 'powershell.exe -NoProfile -Command "& ''D:\Dev\bridge-mcp\scripts\start-bridge-http-watchdog.ps1'' -ProjectRoot ''D:\Dev\bridge-mcp'' -Profile ''bridge-local-http''"'
+  $diagnosticInvocation = 'powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$out = Join-Path $env:TEMP ''out.log''; Start-Process -FilePath ''powershell.exe'' -ArgumentList @(''-NoProfile'',''-File'',''D:\Dev\bridge-mcp\scripts\start-bridge-http-watchdog.ps1'')"'
+  $mentionOnlyInvocation = 'powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match ''start-bridge-http-watchdog.ps1'' }"'
+  $unrelatedFileInvocation = 'powershell.exe -NoProfile -File "D:\Dev\bridge-mcp\scripts\other-script.ps1"'
+
+  if (-not (Test-WatchdogProcessCommandLine -CommandLine $actualFileInvocation)) { throw "failed to recognize real -File watchdog invocation" }
+  if (-not (Test-WatchdogProcessCommandLine -CommandLine $actualCommandInvocation)) { throw "failed to recognize real -Command watchdog invocation" }
+  if (Test-WatchdogProcessCommandLine -CommandLine $diagnosticInvocation) { throw "diagnostic command mentioning -File was misclassified as a watchdog" }
+  if (Test-WatchdogProcessCommandLine -CommandLine $mentionOnlyInvocation) { throw "filter mentioning script name was misclassified as a watchdog" }
+  if (Test-WatchdogProcessCommandLine -CommandLine $unrelatedFileInvocation) { throw "unrelated -File invocation was misclassified as a watchdog" }
+  Write-Host "  OK duplicate detection requires an actual watchdog invocation"
 }
 
 Invoke-Check "tunnel admin default stays on HTTP profile port" {

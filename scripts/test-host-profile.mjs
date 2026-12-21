@@ -62,7 +62,7 @@ try{
   ok("launcher check has no runtime writes");
   client=new Client({name:"host-profile-test",version:"1.0.0"},{capabilities:{}});
   await client.connect(new StdioClientTransport({command:process.execPath,args:[launcher,profileFile,"stdio"],cwd:repo,env:{...inherited,NODE_OPTIONS:""},stderr:"pipe"}));
-  assert.equal((await client.listTools()).tools.length,161);
+  assertPortableCatalog((await client.listTools()).tools);
   assert.match(client.getInstructions()||"",/portable profile/);
   const file=path.join(workspace,"hello.txt");
   await fs.writeFile(file,"neutral profile");
@@ -80,7 +80,7 @@ try{
   await fs.writeFile(path.join(store,id+".json"),snapshot);
   const view=await client.callTool({name:"gcode_workspace_open",arguments:{snapshotId:id}});
   assert.match(JSON.stringify(view),/fixture/);
-  ok("real stdio launch: 161 tools, workspace read, unrouted write blocked, profile denied, local G-code snapshot");
+  ok("real stdio launch: 162 tools, workspace read, unrouted write blocked, profile denied, local G-code snapshot");
   const project=path.join(workspace,"first-project");
   await fs.mkdir(project);
   const tool=async(name,args)=>{
@@ -169,9 +169,9 @@ try{
   const response=await fetch(base+"/mcp",{method:"POST",headers:{"content-type":"application/json","mcp-protocol-version":"2026-07-28","mcp-method":"tools/list"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{name:"host-profile-test",version:"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}})});
   assert.equal(response.status,200);
   const raw=await response.text(),line=raw.split(/\r?\n/).find(x=>x.startsWith("data: "));
-  assert.equal(JSON.parse(line?line.slice(6):raw).result.tools.length,161);
-  ok("real HTTP launch with separate code/runtime roots and 161 tools");
-  console.log(JSON.stringify({checks,workspaceSeparated:true,portableTools:161}));
+  assertPortableCatalog(JSON.parse(line?line.slice(6):raw).result.tools);
+  ok("real HTTP launch with separate code/runtime roots and 162 tools");
+  console.log(JSON.stringify({checks,workspaceSeparated:true,portableTools:162}));
 }finally{
   if(client)await client.close().catch(()=>{});
   if(child&&child.exitCode===null&&child.signalCode===null){
@@ -180,4 +180,14 @@ try{
     await new Promise(r=>setTimeout(r,500));
   }
   await fs.rm(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:400});
+}
+
+function assertPortableCatalog(tools) {
+  const names = new Set(tools.map(tool => tool.name));
+  assert.equal(tools.length, 162);
+  assert.equal(names.size, tools.length);
+  assert.ok(names.has('git_regression_audit'));
+  for (const name of ['sala_consultar', 'sala_registrar', 'mcp_local_consultar', 'mcp_local_gestionar']) {
+    assert.ok(!names.has(name), name);
+  }
 }

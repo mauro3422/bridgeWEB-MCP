@@ -1,5 +1,5 @@
-import { initializeMetricsStorage } from "./metrics.js";
-import { initializeMssrObservatoryStorage } from "./mssr-observatory.js";
+import path from "node:path";
+import { initializeObservabilitySqliteSchema } from "./observability-sqlite-schema.js";
 
 type BootstrapResult = {
   type: "observability-storage-initialized";
@@ -15,15 +15,14 @@ async function main() {
   if (testDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, testDelayMs));
 
   const failures: string[] = [];
-  try {
-    initializeMetricsStorage();
-  } catch (error) {
-    failures.push(`metrics: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  try {
-    initializeMssrObservatoryStorage();
-  } catch (error) {
-    failures.push(`MSSR observatory: ${error instanceof Error ? error.message : String(error)}`);
+  const metricsDir = path.resolve(process.env.BRIDGE_MCP_METRICS_DIR || path.join(process.cwd(), "data"));
+  const sqlitePath = path.resolve(process.env.BRIDGE_MCP_METRICS_SQLITE || path.join(metricsDir, "bridge-metrics.sqlite"));
+  if (process.env.BRIDGE_MCP_METRICS_ENABLED !== "0") {
+    try {
+      initializeObservabilitySqliteSchema(sqlitePath);
+    } catch (error) {
+      failures.push(`sqlite: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   const result: BootstrapResult = {

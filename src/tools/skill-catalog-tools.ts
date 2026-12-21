@@ -1184,6 +1184,8 @@ async function loadCodexSkill(entry: SkillEntry) {
   };
 }
 
+import { reuseReview, reuseInput } from "../tool-reuse.js";
+
 const structuredIntentInputSchema = {
   type: "object",
   description: "Compact semantic classification inferred by the agent from the user's request. Canonical values are preferred. Bridge safely normalizes a bounded set of unambiguous aliases and returns a correction-ready retry for ambiguous or unknown values; it never guesses an ambiguous intent.",
@@ -1354,6 +1356,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
           projectRoot: { type: "string", description: "Optional repository root already loaded with project_context_load. When provided, MSSR can select modular project context/directives for this route stage." },
           contextIncludeResearch: { type: "boolean", description: "Explicitly include paused research-scope project context modules. These remain paused unless this option is true." },
           context: { type: "string", maxLength: 4000, description: "Bounded resolved context from the recent relevant conversation. For multi-turn specialized work, normally pass a 500-2000 character summary covering the accepted goal, constraints, completed work/current phase, and unresolved references, even when the current message is not an obvious acknowledgment. Omit only for a genuinely standalone first turn. Do not send hidden chain-of-thought, irrelevant history, or a full transcript." },
+          reuse: reuseInput,
           intent: structuredIntentInputSchema,
           caller: { type: "string", enum: [...SKILL_CALLERS], default: "other", description: "Client executing the route. Use codex-local or opencode-local for those local hosts, chatgpt-web when local access is mediated by Bridge, or other when unknown." },
           model: { type: "string", maxLength: 80, description: "Observable host-reported model identifier, for example gpt-5.6-terra or gpt-5.6-sol. Use unknown when the host cannot prove it." },
@@ -1390,6 +1393,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
           projectRoot: { type: "string", description: "Optional repository root already loaded with project_context_load. When provided, MSSR can select modular project context/directives for this route stage." },
           contextIncludeResearch: { type: "boolean", description: "Explicitly include paused research-scope project context modules. These remain paused unless this option is true." },
           context: { type: "string", maxLength: 4000, description: "Bounded resolved context from the recent relevant conversation. For multi-turn specialized work, normally pass a 500-2000 character summary covering the accepted goal, constraints, completed work/current phase, and unresolved references, even when the current message is not an obvious acknowledgment. Omit only for a genuinely standalone first turn. Do not send hidden chain-of-thought, irrelevant history, or a full transcript." },
+          reuse: reuseInput,
           intent: structuredIntentInputSchema,
           caller: { type: "string", enum: [...SKILL_CALLERS], default: "other", description: "Client executing the route. Use codex-local or opencode-local for those local hosts, chatgpt-web when local access is mediated by Bridge, or other when unknown." },
           model: { type: "string", maxLength: 80, description: "Observable host-reported model identifier, for example gpt-5.6-terra or gpt-5.6-sol. Use unknown when the host cannot prove it." },
@@ -1513,6 +1517,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
       inputSchema: {
         type: "object",
         properties: {
+          reuse: reuseInput,
           query: { type: "string", description: "Optional name/description filter." },
           includeSchemas: { type: "boolean", default: true },
           refresh: { type: "boolean", default: false, description: "Bypass the short health cache and perform a fresh bounded tools/list probe." },
@@ -1731,6 +1736,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
         skillWarnings: discovered.warnings,
       }));
       const bootstrapArguments = {
+        ...(args.reuse ? { reuse: args.reuse } : {}),
         task,
         projectRoot: args.projectRoot,
         contextIncludeResearch: args.contextIncludeResearch === true,
@@ -1788,7 +1794,8 @@ export const skillCatalogToolModule: BridgeToolModule = {
           instruction: "Usa esta acción cuando necesites aplicar la ruta: llama skill_bootstrap directamente si aparece; si no, usa inmediatamente el fallback bridge_tool_query incluido. No busques schemas ni hagas skill_load manual uno por uno salvo error de validación o recuperación focal.",
         },
       };
-      return responseMode === "debug" ? { ...response, responseMode } : compactSkillRoute(response);
+      const reuse = reuseReview((await import("../tool-registry.js")).getDefaultToolCatalog(), args.reuse, routedIntent.domains);
+      return { ...(responseMode === "debug" ? { ...response, responseMode } : compactSkillRoute(response)), reuse };
     },
     skill_bootstrap: async (args) => {
       const timing = new BridgeTimingCollector("skill_bootstrap");
@@ -2043,7 +2050,8 @@ export const skillCatalogToolModule: BridgeToolModule = {
         ],
         activationInstruction: "Apply every delivered page to this phase. While mustContinue=true, call nextAction exactly and do not begin dependent work until status=complete. Re-plan at verify, persist, close, or a material phase change.",
       };
-      const baseResponse = responseMode === "compact" ? projectBootstrapPresentation(rawBaseResponse, diagnosticSections) : rawBaseResponse;
+      const baseResponse = responseMode === 'compact' ? projectBootstrapPresentation(rawBaseResponse, diagnosticSections) : rawBaseResponse;
+      const reuse = reuseReview((await import('../tool-registry.js')).getDefaultToolCatalog(), args.reuse, routedIntent.domains);
       const entries: BridgeSkillContextContinuationEntry[] = codexMatches.map(({ match, routeIndex, obligation }) => ({
         name: match.name,
         source: match.source,
@@ -2082,7 +2090,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
           } : {}),
         };
         return {
-          ...withResponseChars(responseMode === "compact" ? projectBootstrapPresentation(payload, diagnosticSections) : payload),
+          ...withResponseChars(responseMode === 'compact' ? projectBootstrapPresentation(payload, diagnosticSections) : payload),
           __bridgeNotices: internalBridgeNotices,
         };
       };
@@ -2173,7 +2181,11 @@ export const skillCatalogToolModule: BridgeToolModule = {
             maxEnvelopeChars,
           )
         : withResponseChars(responseMode === "debug" ? { ...responsePayload, bridgeTiming } : responsePayload);
-      const timedResponse = { ...timedPayload, __bridgeNotices };
+      // Reuse recommendations must never displace required context or its cursor.
+      const advisedPayload = responseMode === 'compact'
+        ? withBestEffortOptionalResponseField(timedPayload, 'reuse', [reuse], maxEnvelopeChars)
+        : withResponseChars({ ...timedPayload, reuse });
+      const timedResponse = { ...advisedPayload, __bridgeNotices };
       if (timedResponse.responseChars > maxEnvelopeChars && responseMode === "compact") {
         throw new Error(`Compact skill_bootstrap base response requires ${timedResponse.responseChars} characters, above maxEnvelopeChars=${maxEnvelopeChars}.`);
       }
@@ -2325,6 +2337,7 @@ export const skillCatalogToolModule: BridgeToolModule = {
         count: filtered.length,
         liveToolCount: health.liveToolCount,
         usingCachedTools: health.usingCachedTools,
+        ...(args.reuse ? { reuse: reuseReview(tools, args.reuse) } : {}),
         tools: filtered,
         warnings: health.warning ? [health.warning] : [],
       };

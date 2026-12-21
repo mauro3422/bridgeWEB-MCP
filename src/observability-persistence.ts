@@ -149,6 +149,34 @@ export function enqueueObservabilityPersistence(write: ObservabilityPersistenceW
   }
 }
 
+export function waitForObservabilityPersistenceIdle(timeoutMs = 2_000): Promise<boolean> {
+  const bounded = Math.max(0, Math.min(30_000, Math.trunc(timeoutMs)));
+  if (pending === 0) return Promise.resolve(true);
+  if (bounded === 0) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let settled = false;
+    let poll: ReturnType<typeof setInterval> | null = null;
+    let deadline: ReturnType<typeof setTimeout> | null = null;
+    let unsubscribe: (() => void) | null = null;
+    const finish = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (poll) clearInterval(poll);
+      if (deadline) clearTimeout(deadline);
+      unsubscribe?.();
+      resolve(value);
+    };
+    const check = () => {
+      if (pending === 0) finish(true);
+    };
+    unsubscribe = onObservabilityPersistenceAck(check);
+    poll = setInterval(check, 5);
+    poll.unref();
+    deadline = setTimeout(() => finish(pending === 0), bounded);
+    deadline.unref();
+  });
+}
+
 export function getObservabilityPersistenceStatus() {
   return {
     mode: "worker-single-writer",

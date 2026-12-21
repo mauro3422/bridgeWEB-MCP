@@ -86,6 +86,16 @@ export function startMssrObservabilityEpoch(): {
   return { previous, current };
 }
 
+export function refreshMssrObservabilityEpochCache(): MssrObservabilityEpochState | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(mssrObservabilityStatePath, "utf8")) as unknown;
+    if (validState(parsed)) cachedState = parsed;
+  } catch {
+    // Keep the last valid cached epoch if the state file is temporarily unreadable.
+  }
+  return cachedState;
+}
+
 export function resetMssrObservabilityEpochForTests(): void {
   cachedState = null;
 }

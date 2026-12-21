@@ -6,6 +6,7 @@ import { recordExternalMssrTelemetry, resolveExternalMssrRouteTrace } from "./ms
 import { beginToolMetric, classifyMssrRoutingStatus, finishToolMetric, hasObservedToolCall, resolveObservedSessionTrace } from "./metrics.js";
 
 const DEFAULT_TOKEN_PATH = path.resolve(process.cwd(), "data", "mssr-ingest.token");
+let cachedTelemetryToken: { tokenPath: string; token: string } | null = null;
 
 export function getMssrTelemetryTokenPath(env: NodeJS.ProcessEnv = process.env): string {
   return path.resolve(env.BRIDGE_MCP_MSSR_INGEST_TOKEN_FILE || DEFAULT_TOKEN_PATH);
@@ -13,6 +14,7 @@ export function getMssrTelemetryTokenPath(env: NodeJS.ProcessEnv = process.env):
 
 export function ensureMssrTelemetryToken(env: NodeJS.ProcessEnv = process.env): string {
   const tokenPath = getMssrTelemetryTokenPath(env);
+  if (cachedTelemetryToken?.tokenPath === tokenPath) return cachedTelemetryToken.token;
   fs.mkdirSync(path.dirname(tokenPath), { recursive: true });
   if (!fs.existsSync(tokenPath)) {
     try {
@@ -23,6 +25,7 @@ export function ensureMssrTelemetryToken(env: NodeJS.ProcessEnv = process.env): 
   }
   const token = fs.readFileSync(tokenPath, "utf8").trim();
   if (!/^[a-f0-9]{64,128}$/i.test(token)) throw new Error("Bridge MSSR ingest token file is invalid.");
+  cachedTelemetryToken = { tokenPath, token };
   return token;
 }
 

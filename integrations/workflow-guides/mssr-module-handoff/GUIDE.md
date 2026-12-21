@@ -8,6 +8,10 @@ Cross-project protocol: when the user asks for a new MSSR module, reusable patte
 
 Use this guide only when its activation phrases or keywords clearly match the user's task. If the match is uncertain, explain the possible match instead of silently forcing the workflow.
 
+## Astra-Visor (solo si se pidió reportar)
+
+Cargá la fase `detect` para ubicar la receta compartida y el CLI. Si el encargo solo menciona el visor, o es un handoff común, no registres nada allí.
+
 ## Workflow
 
 1. **detect** — Detectar petición persistente y necesidad real

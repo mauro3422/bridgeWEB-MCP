@@ -281,6 +281,7 @@ function classifyGodotTool(name: string): GodotToolClassification {
   return GODOT_READ_ONLY_TOOL_NAMES.has(name) ? "read-only" : "action";
 }
 
+import { reuseReview, reuseInput } from "../tool-reuse.js";
 async function getCatalog(port: number, query?: string, includeSchemas = true) {
   const response = await providerGet("/tools", port);
   const all = Array.isArray(response.tools) ? response.tools as Record<string, unknown>[] : [];
@@ -463,6 +464,7 @@ export const godotToolModule: BridgeToolModule = {
       inputSchema: {
         type: "object",
         properties: {
+          reuse: reuseInput,
           query: { type: "string" },
           includeSchemas: { type: "boolean", default: true },
           port: { type: "number", default: DEFAULT_GODOT_HTTP_PORT, minimum: 1024, maximum: 65535 },
@@ -575,11 +577,13 @@ export const godotToolModule: BridgeToolModule = {
     },
     godot_mcp_tool_list: async (raw) => {
       const parsed = z.object({
+        reuse: z.unknown().optional(),
         query: z.string().optional(),
         includeSchemas: z.boolean().default(true),
         port: z.number().int().min(1024).max(65535).default(DEFAULT_GODOT_HTTP_PORT),
       }).parse(raw);
-      return await getCatalog(parsed.port, parsed.query, parsed.includeSchemas);
+      const catalog = await getCatalog(parsed.port, parsed.query, parsed.includeSchemas);
+      return parsed.reuse ? { ...catalog, reuse: reuseReview(catalog.tools, parsed.reuse) } : catalog;
     },
     godot_mcp_instance_list: async (raw) => {
       const parsed = z.object({ port: z.number().int().min(1024).max(65535).default(DEFAULT_GODOT_HTTP_PORT) }).parse(raw);

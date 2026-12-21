@@ -47,6 +47,7 @@ import { mssrProjectContextRefSplitToolModule } from "./tools/mssr-project-conte
 import { crossRepoTransactionToolModule } from "./tools/cross-repo-transaction-tools.js";
 import { buildToolAudit, TOOL_AUDIT_VIEWS, type ToolAuditArgs, type ToolAuditView } from "./tool-audit.js";
 import { getToolAuditMetrics, getToolFrictionMetrics, type BridgeMetricsScope } from "./metrics.js";
+import { dispatchObservabilityRead } from "./observability-read-dispatch.js";
 import { buildBridgeToolFrictionProjection } from "./mssr-tool-friction.js";
 import type { BridgeMssrLifecycleMetadata, BridgeToolCallContext, BridgeToolMetadata, BridgeToolModule, BridgeToolRegistry, BridgeToolSchema, BridgeToolUsageGuidance } from "./tools/types.js";
 
@@ -55,7 +56,7 @@ const readOnlyToolNames = new Set([
   "system_info", "list_dir", "read_text_file", "list_files_smart", "read_file_lines", "read_many_files", "search_files", "storage_growth_scan",
   "mssr_librarian_search", "mssr_librarian_fetch", "mssr_librarian_evidence_pack", "mssr_semantic_evidence_synthesis_preview",
   "terminal_read", "terminal_list", "work_peek", "work_show",
-  "git_status", "git_diff", "git_log", "git_show_commit", "git_compare_branches",
+  "git_status", "git_diff", "git_log", "git_show_commit", "git_compare_branches", "git_regression_audit",
   "tunnel_health", "bridge_health", "bridge_connector_catalog_compare", "bridge_self_check", "bridge_restart_status",
   "bridge_metrics_status", "bridge_metrics_summary", "bridge_metrics_recent", "bridge_metrics_query", "bridge_verify_status", "mssr_observatory_query", "mssr_trace_evidence", "bridge_visualization_catalog", "bridge_visualize_metrics", "bridge_notice_status", "bridge_notice_history", "bridge_notice_drain",
   "path_policy_status", "project_profile", "project_reference_resolve", "workspace_diff", "workspace_snapshot_list", "cache_status", "windows_admin_cache_status", "windows_admin_storage_audit",
@@ -128,7 +129,7 @@ const mssrSubstantialReadToolNames = new Set([
 
 const mssrVerifyToolNames = new Set(["python_validate", "pytest_testmon", "bridge_verify_status", "bridge_verify_all"]);
 const mssrPublishToolNames = new Set(["git_push_current_branch", "git_multi_repo_publish", "roblox_asset_upload"]);
-const mssrPersistToolNames = new Set(["git_commit_all", "roblox_place_save", "binary_upload_finish", "asset_import_files", "geometry_workspace_import", "geometry_workspace_draft"]);
+const mssrPersistToolNames = new Set(["sala_registrar", "git_commit_all", "roblox_place_save", "binary_upload_finish", "asset_import_files", "geometry_workspace_import", "geometry_workspace_draft"]);
 const mssrExternalSideEffectToolNames = new Set([
   "remote_node_exec", "remote_node_upload_file", "roblox_mcp_action", "godot_mcp_action", "godot_scene_open",
   "whiteboard_add_text", "whiteboard_add_svg", "whiteboard_add_diagram", "whiteboard_insert_image",
@@ -589,13 +590,17 @@ export function createToolRegistry(modules: readonly BridgeToolModule[]): Bridge
       : typeof args.toolName === "string" && args.toolName.trim()
         ? args.toolName.trim()
         : (() => { throw new Error("toolName must be a non-empty string when provided."); })();
-    return buildRegisteredToolAudit(tools, {
+    const auditArgs = {
       view: rawView as ToolAuditView,
       toolName,
       limit,
       days,
       scope: rawScope as BridgeMetricsScope,
-    });
+    };
+    return dispatchObservabilityRead<unknown>(
+      { type: "tool-audit", args: { ...auditArgs, tools } },
+      () => buildRegisteredToolAudit(tools, auditArgs),
+    );
   });
   handlers.set("bridge_tool_query", async (args, context) => {
     const name = delegatedToolName(args.toolName);

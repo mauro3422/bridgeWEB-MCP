@@ -132,6 +132,10 @@ try {
   assert.equal(accepted.status, 202);
   const acceptedBody = await accepted.json();
   assert.equal(acceptedBody.duplicate, false);
+  await fs.unlink(tokenPath);
+  const cachedAuthorization = await send();
+  assert.equal(cachedAuthorization.status, 202, "authorization must reuse the cached token without rereading the token file");
+  assert.equal(await fs.access(tokenPath).then(() => true, () => false), false, "token authorization must not recreate the token file");
   const persistedRoute = await waitForJsonlEvent(mssrEventsPath, (event) => event.id === envelope.eventId);
   assert.deepEqual(persistedRoute?.details?.intent, {
     summary: "coding: analyze on code.",

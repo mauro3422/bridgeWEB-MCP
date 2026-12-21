@@ -16,6 +16,7 @@ import { renderDashboardHtml } from "./dashboard.js";
 import { enrichHumanCockpitWithRuntimeTerminals } from "./dashboard-cockpit.js";
 import { closeRobloxMcpConnection } from "./integrations/roblox-mcp-client.js";
 import { getMetricsStatus } from "./metrics.js";
+import { setObservabilityReadDispatcher } from "./observability-read-dispatch.js";
 import { createRuntimeStallProbe } from "./runtime-stall-diagnostics.js";
 import { getObservabilityPersistenceStatus } from "./observability-persistence.js";
 import { emitBridgeNotice, peekBridgeNoticeHistory } from "./notices.js";
@@ -52,6 +53,7 @@ const DASHBOARD_CACHE_MS = getPositiveIntEnv("BRIDGE_MCP_DASHBOARD_CACHE_MS", 15
 const DASHBOARD_WORKER_TIMEOUT_MS = getPositiveIntEnv("BRIDGE_MCP_DASHBOARD_WORKER_TIMEOUT_MS", 120 * 1000);
 const DASHBOARD_WORKER_QUEUE_TIMEOUT_MS = getPositiveIntEnv("BRIDGE_MCP_DASHBOARD_WORKER_QUEUE_TIMEOUT_MS", 5 * 60 * 1000);
 const DASHBOARD_WORKER_STARTUP_TIMEOUT_MS = getPositiveIntEnv("BRIDGE_MCP_DASHBOARD_WORKER_STARTUP_TIMEOUT_MS", 30 * 1000);
+const OBSERVABILITY_STORAGE_BOOTSTRAP_TIMEOUT_MS = getPositiveIntEnv("BRIDGE_MCP_OBSERVABILITY_STORAGE_BOOTSTRAP_TIMEOUT_MS", 60 * 1000);
 const DASHBOARD_SNAPSHOT_STATE_PATH = path.resolve(
   process.env.BRIDGE_MCP_DASHBOARD_SNAPSHOT_STATE
     || path.join(process.env.BRIDGE_MCP_METRICS_DIR || path.join(process.cwd(), "data"), "dashboard-snapshot-cache.json"),
@@ -93,9 +95,10 @@ type DashboardWorkerKind = "snapshot" | "read";
 let dashboardSnapshotWorkerProcess: ChildProcess | null = null;
 let dashboardReadWorkerProcess: ChildProcess | null = null;
 let dashboardWorkerSequence = 0;
+type DashboardWorkerRequestType = "snapshot" | "mssr-summary" | "tool-audit" | "metrics-api" | "metrics-tool" | "observatory-query";
 const dashboardWorkerRequests = new Map<string, {
   workerKind: DashboardWorkerKind;
-  requestType: "snapshot" | "mssr-summary" | "tool-audit" | "metrics-api";
+  requestType: DashboardWorkerRequestType;
   acceptedByWorker: boolean;
   resolve: (value: Record<string, unknown>) => void;
   reject: (error: Error) => void;
@@ -431,8 +434,8 @@ function startDashboardStorageInitialization(): Promise<void> {
     let settled = false;
     const timeout = setTimeout(() => {
       if (!child.killed) child.kill();
-      finish(new Error("observability storage bootstrap exceeded 30000ms"));
-    }, 30_000);
+      finish(new Error(`observability storage bootstrap exceeded ${OBSERVABILITY_STORAGE_BOOTSTRAP_TIMEOUT_MS}ms`));
+    }, OBSERVABILITY_STORAGE_BOOTSTRAP_TIMEOUT_MS);
     timeout.unref();
 
     const finish = (error?: Error) => {
@@ -573,7 +576,7 @@ async function awaitObservabilityStorageInitialization(): Promise<void> {
 }
 
 function requestDashboardWorkerValue(
-  type: "snapshot" | "mssr-summary" | "tool-audit" | "metrics-api",
+  type: DashboardWorkerRequestType,
   args: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
   const workerKind: DashboardWorkerKind = type === "snapshot" ? "snapshot" : "read";
@@ -999,6 +1002,16 @@ async function main() {
   restoreDashboardSnapshotCache();
   recordHttpStartupPhase("snapshot-cache-restored");
   ready = true;
+  setObservabilityReadDispatcher(async (request) => {
+    await awaitObservabilityStorageInitialization();
+    if (request.type === "observatory-query") {
+      return requestDashboardWorkerValue("observatory-query", { ...request.args });
+    }
+    if (request.type === "metrics-tool") {
+      return requestDashboardWorkerValue("metrics-tool", { ...request.args });
+    }
+    return requestDashboardWorkerValue("tool-audit", { ...request.args });
+  });
 
   const cleanupTimer = setInterval(() => {
     cleanupTransports().catch((error) => {
@@ -1250,6 +1263,7 @@ async function main() {
     closing = true;
     ready = false;
     observabilityStorageState = "stopped";
+    setObservabilityReadDispatcher(null);
     stopDashboardStorageBootstrap();
     stopDashboardWorker("snapshot", new Error("bridge shutdown"));
     stopDashboardWorker("read", new Error("bridge shutdown"));

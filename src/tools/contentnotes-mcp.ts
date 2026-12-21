@@ -9,7 +9,7 @@ import type { BridgeToolModule, BridgeToolSchema } from "./types.js";
 // ContentNotes owns board validation and access. No caller-supplied executable,
 // workspace, provider tool name, command, environment, or write/queue flag.
 const PRODUCTION = Object.freeze({
-  executable: "D:\\Dev\\ContentNotes\\target\\debug\\content-notes-v012a-recovered.exe",
+  executable: "D:\\Dev\\ContentNotes\\.runtime\\releases\\current\\content-notes.exe",
   workspace: "D:\\ContentStudio\\Notes\\workspace.json",
   timeoutMs: 10000,
 });
