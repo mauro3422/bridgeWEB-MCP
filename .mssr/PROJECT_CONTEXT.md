@@ -37,3 +37,5 @@ The HTTP watchdog exports `BRIDGE_MCP_CODE_ROOT` for source/release checks and `
 Continuity test fixtures use synthetic jobs and process-local state. Never treat their PASS as a live subscription or a durable claim.
 
 Receipt queue integration harness is loopback only. Its SQLite state is scoped to the test, with no production listener.
+
+Subscription owner must come from verified transport identity. openai/session is correlation only.

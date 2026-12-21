@@ -36,3 +36,5 @@ PASS term_1797891105357_21 observed job term_1797891103805_20. Actual receipt wr
 
 Reproduce with a fresh work_begin job waiting on stdin in the Bridge repo. Run node scripts/test-bridge-receipt-http.mjs JOB_ID TRACE_ID in a second work_begin under the same trace and metrics directory. After ARMED, finish the first job with terminal_write. Expect exit 0 in both. No commands or output in the event.
 Local integration only. No production subscription endpoint. Before rollout add authenticated principal binding, challenge and verified HTTPS transport, durable secret storage, missed-watch reconciliation, crash recovery for sending, cancellation in flight and bounded retries. Do not advertise events until available.
+
+Subscription module candidate: npm run build then node scripts/test-mcp-subscriptions.mjs. Callback is injected in tests. Before registering in HTTP require authenticated job ownership, stable external key, verified public HTTPS transport, queue binding and capability rescan. No live callback yet.

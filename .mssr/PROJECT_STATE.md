@@ -118,3 +118,5 @@ Publicación verificada en origin: Bridge main 200040e y MSSR codex/mssr-stabili
 2026-12-21. MCP Events and Stop isolated checks PASS. Live events/list -32601. No deployment. See docs/HANDOFF-MCP-EVENTS.md.
 
 Receipt-driven local HTTP PASS term_1797891105357_21. ChatGPT subscription absent. See docs/HANDOFF-MCP-EVENTS.md.
+
+Subscription handler and encrypted SQLite tests PASS term_1797891598002_37. Host wiring pending.
