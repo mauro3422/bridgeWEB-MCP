@@ -120,3 +120,5 @@ Publicación verificada en origin: Bridge main 200040e y MSSR codex/mssr-stabili
 Receipt-driven local HTTP PASS term_1797891105357_21. ChatGPT subscription absent. See docs/HANDOFF-MCP-EVENTS.md.
 
 Subscription handler and encrypted SQLite tests PASS term_1797891598002_37. Host wiring pending.
+
+MCP Events 2026-12-21: term_1797892212047_40 PASS. See docs/ROADMAP-MCP-EVENTS.md. HTTP activation pending.

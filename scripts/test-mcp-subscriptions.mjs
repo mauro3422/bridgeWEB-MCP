@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomBytes,createHmac} from 'node:crypto';
-import {eventRequest} from '../dist/mcp-events.js';
+import {eventRequest,signedHeaders} from '../dist/mcp-events.js';
 const key=randomBytes(32);
 const delivery={mode:'webhook',url:'https://receiver.example.org/test'};
 const base={name:'bridge.job.completed',arguments:{job_id:'term_1797891103805_20'},delivery};
@@ -11,6 +11,7 @@ const host={
   owns:async(owner,job)=>authorized && owner==='me' && job===base.arguments.job_id,
   acceptsOrigin:o=>o==='https://receiver.example.org',
   locked:(_,fn)=>fn(),
+  read:id=>saved.get(id) ?? null,
   save:async sub=>saved.set(sub.id,sub),
   remove:async id=>saved.delete(id),
   verify:async(url,body,h)=>{
@@ -55,7 +56,47 @@ try {
   assert.equal(store.read(result.id).secret,params.delivery.secret);
   assert.equal(readFileSync(file).includes(params.delivery.secret),false);
   assert.equal(store.read(result.id,Date.parse(result.refreshBefore)),null);
+  const nextKey=randomBytes(32);
+  const rotate={...params,ttlMs:120000,delivery:{...delivery,secret:'whsec_'+nextKey.toString('base64')}};
+  const renew=async p=>eventRequest({...host,...store,verify:async(_,body)=>({
+    status:200,challenge:JSON.parse(body).challenge
+  })},'me','events/subscribe',p);
+  await assert.rejects(renew({...rotate,ttlMs:-1}));
+  const before=Date.now();
+  const rotated=await renew(rotate);
+  assert.equal(rotated.id,result.id);
+  assert.ok(Date.parse(rotated.refreshBefore)>=before+120000);
+  assert.ok(Date.parse(rotated.refreshBefore)<=Date.now()+120000);
+  const until=store.read(result.id).previous.until;
+  await renew({...rotate,ttlMs:null});
+  store.close();
+  store=subscriptionStore(file,storeKey);
+  const current=store.read(result.id);
+  assert.equal(current.previous.until,until);
+  assert.ok(Date.parse(current.refreshBefore)<=Date.now()+3600000);
+  for(const now of [until-1,until]) {
+    const h=signedHeaders(current,'evt','{}',now);
+    const keys=now<until?[nextKey,key]:[nextKey];
+    assert.equal(h['webhook-signature'],keys.map(k=>'v1,'+createHmac('sha256',k)
+      .update('evt.'+h['webhook-timestamp']+'.{}').digest('base64')).join(' '));
+  }
+  console.log('PASS requested lifetime and key rotation across restart');
   await eventRequest({...host,...store},'me','events/unsubscribe',base);
   assert.equal(store.read(result.id),null);
+  const pair=await Promise.all([renew(params),renew(params)]);
+  assert.equal(pair[0].id,pair[1].id);
+  const entered=Promise.withResolvers();
+  const release=Promise.withResolvers();
+  const pending=eventRequest({...host,...store,verify:async(_,body)=>{
+    entered.resolve();
+    await release.promise;
+    return {status:200,challenge:JSON.parse(body).challenge};
+  }},'me','events/subscribe',params);
+  await entered.promise;
+  const cancel=eventRequest({...host,...store},'me','events/unsubscribe',base);
+  release.resolve();
+  await Promise.all([pending,cancel]);
+  assert.equal(store.read(result.id),null);
+  console.log('PASS concurrent refresh and unsubscribe during challenge');
   console.log('PASS encrypted SQLite reopen, expiry and removal');
 } finally {store.close();rmSync(root,{recursive:true,force:true});}

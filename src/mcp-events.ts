@@ -5,7 +5,7 @@ const name = "bridge.job.completed";
 const args = z.strictObject({job_id:z.string().regex(/^term_[0-9]{10,16}_[0-9]{1,12}$/)});
 const destination = z.strictObject({mode:z.literal("webhook"),url:z.string().max(4096)});
 const identity = z.object({name:z.literal(name),arguments:args,delivery:destination});
-const request = identity.extend({cursor:z.null().optional(),delivery:destination.extend({
+const request = identity.extend({ttlMs:z.number().int().nonnegative().nullable().optional(),cursor:z.null().optional(),delivery:destination.extend({
   secret:z.string().regex(/^whsec_[A-Za-z0-9+/]{32,86}={0,2}$/)
 })});
 export const eventDefinition = {
@@ -15,6 +15,7 @@ export const eventDefinition = {
 };
 export type Subscription = {
   id:string; owner:string; job:string; url:string; secret:string; refreshBefore:string;
+  previous?:{secret:string;until:number};
 };
 export interface EventHost {
   // Owner comes exclusively from verified transport credentials, never JSON-RPC metadata.
@@ -24,16 +25,21 @@ export interface EventHost {
   verify(url:string,body:string,headers:Record<string,string>):Promise<{status:number;challenge?:string}>;
   // Serialize operations by id, including unsubscribe during callback verification.
   locked<T>(id:string,operation:()=>Promise<T>):Promise<T>;
+  read(id:string):Subscription|null;
   save(sub:Subscription):Promise<void>;
   remove(id:string):Promise<void>;
 }
 
-export function signedHeaders(sub:Subscription,id:string,body:string) {
-  const ts = String(Math.floor(Date.now()/1000));
-  const key = Buffer.from(sub.secret.slice(6),"base64");
-  const signature = createHmac("sha256",key).update([id,ts,body].join(".")).digest("base64");
+export function signedHeaders(sub:Subscription,id:string,body:string,now=Date.now()) {
+  const ts = String(Math.floor(now/1000));
+  const secrets = [sub.secret];
+  if (sub.previous && now < sub.previous.until) secrets.push(sub.previous.secret);
+  const signature = secrets.map(secret => {
+    const key = Buffer.from(secret.slice(6),"base64");
+    return "v1,"+createHmac("sha256",key).update([id,ts,body].join(".")).digest("base64");
+  }).join(" ");
   return {"content-type":"application/json","webhook-id":id,"webhook-timestamp":ts,
-    "webhook-signature":"v1,"+signature,"X-MCP-Subscription-Id":sub.id};
+    "webhook-signature":signature,"X-MCP-Subscription-Id":sub.id};
 }
 
 export async function eventRequest(host:EventHost,owner:string,method:string,params:unknown) {
@@ -58,8 +64,10 @@ export async function eventRequest(host:EventHost,owner:string,method:string,par
     const key = Buffer.from(secret.slice(6),"base64");
     if (key.length<24 || key.length>64 || "whsec_"+key.toString("base64")!==secret)
       throw Error("Invalid signing key");
-    const refreshBefore = new Date(Date.now()+3600000).toISOString();
-    const sub = {id,owner,url,job,secret,refreshBefore};
+    // Finite grants only. Omitted and null requests use our one-hour ceiling.
+    const requested = "ttlMs" in parsed.data ? parsed.data.ttlMs : null;
+    const ttl = typeof requested === "number" ? Math.min(3600000,requested) : 3600000;
+    const sub:Subscription = {id,owner,url,job,secret,refreshBefore:""};
     const challenge = randomBytes(32).toString("hex");
     const body = JSON.stringify({type:"verification",challenge});
     try {
@@ -71,6 +79,16 @@ export async function eventRequest(host:EventHost,owner:string,method:string,par
       throw Object.assign(Error("CallbackEndpointError"),{code:-32015,data:{reason:"challenge_failed"}});
     }
     if (!await host.owns(owner,job)) throw Error("Access revoked");
+    const now = Date.now();
+    const refreshBefore = sub.refreshBefore = new Date(now+ttl).toISOString();
+    const old = host.read(id);
+    if (old && Date.parse(old.refreshBefore)>now) {
+      if (old.secret !== secret) {
+        sub.previous = {secret:old.secret,until:now+60000};
+      } else if (old.previous && old.previous.until>now) {
+        sub.previous = old.previous;
+      }
+    }
     await host.save(sub);
     return {id,refreshBefore,cursor:null,truncated:false};
   });

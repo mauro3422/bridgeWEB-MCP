@@ -38,3 +38,5 @@ Reproduce with a fresh work_begin job waiting on stdin in the Bridge repo. Run n
 Local integration only. No production subscription endpoint. Before rollout add authenticated principal binding, challenge and verified HTTPS transport, durable secret storage, missed-watch reconciliation, crash recovery for sending, cancellation in flight and bounded retries. Do not advertise events until available.
 
 Subscription module candidate: npm run build then node scripts/test-mcp-subscriptions.mjs. Callback is injected in tests. Before registering in HTTP require authenticated job ownership, stable external key, verified public HTTPS transport, queue binding and capability rescan. No live callback yet.
+
+[Roadmap actualizado](ROADMAP-MCP-EVENTS.md). Vigencia, rotacion y baja concurrente verificadas en un proceso. Siguiente paso: identidad del transporte y propiedad de recibos.

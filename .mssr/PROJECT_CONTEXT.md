@@ -39,3 +39,5 @@ Continuity test fixtures use synthetic jobs and process-local state. Never treat
 Receipt queue integration harness is loopback only. Its SQLite state is scoped to the test, with no production listener.
 
 Subscription owner must come from verified transport identity. openai/session is correlation only.
+
+Inactive event candidate caps grants at one hour and signs with the previous key for 60 seconds on rotation.
