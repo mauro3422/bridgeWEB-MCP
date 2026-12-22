@@ -1,9 +1,23 @@
 import assert from 'node:assert/strict';
 import {randomBytes,createHmac} from 'node:crypto';
 import {eventRequest,signedHeaders} from '../dist/mcp-events.js';
+import {createWorkReceipt,updateWorkReceipt} from '../dist/tools/work-receipt.js';
+import {issueWorkFollowGrant,verifyWorkFollowGrant,revokeWorkFollowGrant} from '../dist/work-event-grants.js';
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const grantRoot=mkdtempSync(join(tmpdir(),'bridge-follow-'));
+process.env.BRIDGE_MCP_METRICS_DIR=grantRoot;
+const jobId='term_'+Date.now()+'_20';
+const created=await createWorkReceipt({id:jobId,traceId:'grant-test-trace',cwd:grantRoot,startedAt:new Date().toISOString()});
+await updateWorkReceipt({...created,pid:123,state:'spawned'});
+const capability=await issueWorkFollowGrant(jobId,created.traceId,created.startedAt);
+assert.equal(await verifyWorkFollowGrant(jobId,capability.followGrant),true);
+assert.equal(await verifyWorkFollowGrant(jobId,randomBytes(32).toString('base64url')),false);
+
 const key=randomBytes(32);
 const delivery={mode:'webhook',url:'https://receiver.example.org/test'};
-const base={name:'bridge.job.completed',arguments:{job_id:'term_1797891103805_20'},delivery};
+const base={name:'bridge.job.completed',arguments:{job_id:jobId,follow_grant:capability.followGrant},delivery};
 const params={...base,delivery:{...delivery,secret:'whsec_'+key.toString('base64')}};
 const saved=new Map();
 let authorized=true, echo=false, revoked=false, calls=0;
@@ -23,7 +37,10 @@ const host={
   }
 };
 const add=(owner='me',p=params)=>eventRequest(host,owner,'events/subscribe',p);
-assert.equal((await eventRequest(host,'me','events/list',{})).events[0].name,base.name);
+const advertised=(await eventRequest(host,'me','events/list',{})).events[0];
+assert.equal(advertised.name,base.name);
+assert.ok(JSON.stringify(advertised.inputSchema).includes('follow_grant'));
+assert.ok(!JSON.stringify(advertised.payloadSchema).includes('follow_grant'));
 await assert.rejects(add('other'),/denied/);
 await assert.rejects(add('me',{...params,delivery:{...params.delivery,url:'https://127.0.0.1/'}}),/callback/);
 assert.equal(calls,0);
@@ -42,9 +59,6 @@ assert.equal(saved.size,0);
 console.log('PASS subscription, signed challenge, ownership, revocation, renewal and cancellation');
 
 import {subscriptionStore} from '../dist/mcp-subscription-store.js';
-import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 const root=mkdtempSync(join(tmpdir(),'bridge-sub-'));
 const file=join(root,'events.sqlite');
 const storeKey=randomBytes(32);
@@ -100,3 +114,8 @@ try {
   console.log('PASS concurrent refresh and unsubscribe during challenge');
   console.log('PASS encrypted SQLite reopen, expiry and removal');
 } finally {store.close();rmSync(root,{recursive:true,force:true});}
+assert.equal(await revokeWorkFollowGrant(jobId,capability.followGrant),true);
+assert.equal(await verifyWorkFollowGrant(jobId,capability.followGrant),false);
+await assert.rejects(add(),/Follow capability denied/);
+rmSync(grantRoot,{recursive:true,force:true});
+console.log('PASS scoped follow-only capability, revocation and no subscription replay');

@@ -17,7 +17,9 @@ Actualización del 21 de diciembre de 2026. [Evidencia histórica](HANDOFF-MCP-E
 - [x] Prueba en un proceso con dos renovaciones y baja durante el desafio. PASS term_1797892212047_40. Vigencia hasta 1 hora, ventana de firma doble de 60 segundos.
 - [ ] Definir un único escritor o bloqueo transaccional entre procesos. Probar altas simultáneas, baja durante verificación y renovación sin resucitar una baja.
 - [ ] Guardar la clave maestra en almacén seguro del host, separada de SQLite. Verificar reapertura, rotación, limpieza de vencidas y fallo cerrado si falta la clave.
-- [ ] Resolver propietario autenticado del túnel o del transporte. Vincularlo al trabajo en el lanzamiento. Rechazar identidad ausente, sesión ajena, acceso revocado y metadatos falsificados. openai/session solo correlaciona.
+- [x] Para el modo privado de un solo operador, implementar un grant de seguimiento por trabajo nuevo, emitido únicamente con `watchCompletion:true`; guardar SHA-256 (nunca el secreto), vincular recibo id/traceId/startedAt, vencer en 1 hora, revocar con token y rechazar replay. `work_begin`/`terminal_start`, `work_follow_revoke` y `eventRequest` exigen la prueba. Test de proceso real + suscripciones aisladas PASS.
+- [ ] Resolver propietario autenticado para instalaciones multiusuario: el túnel local no añade principal por usuario. Para el modo personal, la posesión del token aleatorio solo autoriza recibir el resultado de ese trabajo, **no** identidad humana ni control de procesos. Aislar o asociar el destinatario mediante hash del grant; verificar antes del POST y después de cada reinicio. Rechazar metadatos falsificados. `openai/session` solo correlaciona.
+- [ ] Comprobar rotación de claves maestras de los datos de suscripción y expiración/limpieza de grants antiguos con límites de almacenamiento.
 
 ## 2. Transporte y entrega · depende de 1
 

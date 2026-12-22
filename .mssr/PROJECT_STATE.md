@@ -122,3 +122,6 @@ Receipt-driven local HTTP PASS term_1797891105357_21. ChatGPT subscription absen
 Subscription handler and encrypted SQLite tests PASS term_1797891598002_37. Host wiring pending.
 
 MCP Events 2026-12-21: term_1797892212047_40 PASS. See docs/ROADMAP-MCP-EVENTS.md. HTTP activation pending.
+
+## MCP Events — grant de seguimiento implementado en source, sin activación HTTP (2026-12-21)
+Source y pruebas: `src/work-event-grants.ts`, `src/tools/process-tools.ts`, `src/mcp-events.ts`, `scripts/test-work-follow-grants.mjs`, `scripts/test-mcp-subscriptions.mjs`. `watchCompletion:true` en lanzamiento nuevo emite una capacidad de solo aviso cuyo SHA-256 queda asociado a id/traceId/startedAt del recibo. Caduca a la hora, es revocable por la herramienta `work_follow_revoke` y se valida en cada suscripción. Build y pruebas focalizadas verificados en candidato, HTTP y túnel activos no reiniciados, no hay suscripción externa ni despertar de chat. Seguir `docs/ROADMAP-MCP-EVENTS.md` etapas 1-4; no usar `openai/session` como principal.

@@ -41,3 +41,6 @@ Receipt queue integration harness is loopback only. Its SQLite state is scoped t
 Subscription owner must come from verified transport identity. openai/session is correlation only.
 
 Inactive event candidate caps grants at one hour and signs with the previous key for 60 seconds on rotation.
+
+## MCP Events — personal follow-only authorization
+Local Secure MCP Tunnel does not assert a per-human principal. A fresh work_begin/terminal_start may opt in to a random 256-bit follow-only bearer capability; only its digest is stored with the exact durable receipt identity. Subscription validation requires that grant and fresh receipt matching; it conveys no execution authority. This is a source-only candidate until HTTPS transport, durable dispatch, authenticated multi-user ownership and active server MCP Events negotiation pass independent gates. See docs/ROADMAP-MCP-EVENTS.md.

@@ -1,8 +1,10 @@
 import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {z} from "zod/v4";
+import {verifyWorkFollowGrant} from "./work-event-grants.js";
 
 const name = "bridge.job.completed";
-const args = z.strictObject({job_id:z.string().regex(/^term_[0-9]{10,16}_[0-9]{1,12}$/)});
+const jobId=z.string().regex(/^term_[0-9]{10,16}_[0-9]{1,12}$/);
+const args = z.strictObject({job_id:jobId,follow_grant:z.string().regex(/^[A-Za-z0-9_-]{43}$/)});
 const destination = z.strictObject({mode:z.literal("webhook"),url:z.string().max(4096)});
 const identity = z.object({name:z.literal(name),arguments:args,delivery:destination});
 const request = identity.extend({ttlMs:z.number().int().nonnegative().nullable().optional(),cursor:z.null().optional(),delivery:destination.extend({
@@ -11,7 +13,7 @@ const request = identity.extend({ttlMs:z.number().int().nonnegative().nullable()
 export const eventDefinition = {
   name,description:"A monitored Bridge job exited.",delivery:["webhook"],
   inputSchema:z.toJSONSchema(args),
-  payloadSchema:z.toJSONSchema(args.extend({exit_code:z.number().int()}))
+  payloadSchema:z.toJSONSchema(z.strictObject({job_id:jobId,exit_code:z.number().int()}))
 };
 export type Subscription = {
   id:string; owner:string; job:string; url:string; secret:string; refreshBefore:string;
@@ -49,7 +51,11 @@ export async function eventRequest(host:EventHost,owner:string,method:string,par
   if (!add && method!=="events/unsubscribe") throw Error("Method not found");
   const parsed = (add ? request : identity).safeParse(params);
   if (!parsed.success) throw Error("Invalid subscription");
-  const {delivery,arguments:{job_id:job}} = parsed.data;
+  const {delivery,arguments:{job_id:job,follow_grant:grant}} = parsed.data;
+  // The unauthenticated local tunnel has no per-user principal. Authorization
+  // comes from a proof minted ONLY when this exact work item was launched.
+  // openai/session and owner labels must never bypass this proof.
+  if(!await verifyWorkFollowGrant(job,grant)) throw Error("Follow capability denied");
   const url = delivery.url;
   const id = createHash("sha256").update(JSON.stringify([owner,url,name,job])).digest("hex");
   return host.locked(id,async()=>{
@@ -78,7 +84,7 @@ export async function eventRequest(host:EventHost,owner:string,method:string,par
     } catch {
       throw Object.assign(Error("CallbackEndpointError"),{code:-32015,data:{reason:"challenge_failed"}});
     }
-    if (!await host.owns(owner,job)) throw Error("Access revoked");
+    if (!await verifyWorkFollowGrant(job,grant) || !await host.owns(owner,job)) throw Error("Access revoked");
     const now = Date.now();
     const refreshBefore = sub.refreshBefore = new Date(now+ttl).toISOString();
     const old = host.read(id);
