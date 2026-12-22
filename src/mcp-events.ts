@@ -21,7 +21,7 @@ export type Subscription = {
 };
 export interface EventHost {
   // Owner comes exclusively from verified transport credentials, never JSON-RPC metadata.
-  owns(owner:string,job:string):Promise<boolean>;
+  owns(owner:string,job:string,followGrant:string):Promise<boolean>;
   acceptsOrigin(origin:string):boolean;
   // Must pin a public address at connect time, enforce TLS and reject redirects.
   verify(url:string,body:string,headers:Record<string,string>):Promise<{status:number;challenge?:string}>;
@@ -56,11 +56,14 @@ export async function eventRequest(host:EventHost,owner:string,method:string,par
   // comes from a proof minted ONLY when this exact work item was launched.
   // openai/session and owner labels must never bypass this proof.
   if(!await verifyWorkFollowGrant(job,grant)) throw Error("Follow capability denied");
+  // A private tunnel has no verified human principal. In personal mode the
+  // follow capability itself is the scope authority, not an arbitrary label.
+  const scopedOwner="follow-"+createHash("sha256").update(grant).digest("hex");
   const url = delivery.url;
-  const id = createHash("sha256").update(JSON.stringify([owner,url,name,job])).digest("hex");
+  const id = createHash("sha256").update(JSON.stringify([scopedOwner,url,name,job])).digest("hex");
   return host.locked(id,async()=>{
     if (!add) { await host.remove(id); return {}; }
-    if (!await host.owns(owner,job)) throw Error("Access denied");
+    if (!await host.owns(scopedOwner,job,grant)) throw Error("Access denied");
     if (!URL.canParse(url)) throw Error("Invalid callback");
     const target = new URL(url);
     if (target.protocol!=="https:" || target.username || target.password || target.hash ||
@@ -73,7 +76,7 @@ export async function eventRequest(host:EventHost,owner:string,method:string,par
     // Finite grants only. Omitted and null requests use our one-hour ceiling.
     const requested = "ttlMs" in parsed.data ? parsed.data.ttlMs : null;
     const ttl = typeof requested === "number" ? Math.min(3600000,requested) : 3600000;
-    const sub:Subscription = {id,owner,url,job,secret,refreshBefore:""};
+    const sub:Subscription = {id,owner:scopedOwner,url,job,secret,refreshBefore:""};
     const challenge = randomBytes(32).toString("hex");
     const body = JSON.stringify({type:"verification",challenge});
     try {
@@ -84,7 +87,7 @@ export async function eventRequest(host:EventHost,owner:string,method:string,par
     } catch {
       throw Object.assign(Error("CallbackEndpointError"),{code:-32015,data:{reason:"challenge_failed"}});
     }
-    if (!await verifyWorkFollowGrant(job,grant) || !await host.owns(owner,job)) throw Error("Access revoked");
+    if (!await verifyWorkFollowGrant(job,grant) || !await host.owns(scopedOwner,job,grant)) throw Error("Access revoked");
     const now = Date.now();
     const refreshBefore = sub.refreshBefore = new Date(now+ttl).toISOString();
     const old = host.read(id);

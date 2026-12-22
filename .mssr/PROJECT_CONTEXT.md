@@ -44,3 +44,6 @@ Inactive event candidate caps grants at one hour and signs with the previous key
 
 ## MCP Events — personal follow-only authorization
 Local Secure MCP Tunnel does not assert a per-human principal. A fresh work_begin/terminal_start may opt in to a random 256-bit follow-only bearer capability; only its digest is stored with the exact durable receipt identity. Subscription validation requires that grant and fresh receipt matching; it conveys no execution authority. This is a source-only candidate until HTTPS transport, durable dispatch, authenticated multi-user ownership and active server MCP Events negotiation pass independent gates. See docs/ROADMAP-MCP-EVENTS.md.
+
+## MCP Events — validated callback transport candidate
+The personal-only EventHost derives its stored subscription principal from SHA-256 of a freshly issued work follow grant, binds it to the durable receipt and uses a strict HTTPS public-IP pinned transport. These are isolated candidate modules, not evidence of a real ChatGPT callback or an enabled MCP Events server. See docs/ROADMAP-MCP-EVENTS.md.

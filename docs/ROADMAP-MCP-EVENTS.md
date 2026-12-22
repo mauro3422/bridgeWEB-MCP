@@ -23,7 +23,9 @@ Actualización del 21 de diciembre de 2026. [Evidencia histórica](HANDOFF-MCP-E
 
 ## 2. Transporte y entrega · depende de 1
 
-- [ ] Validar destino HTTPS en cada conexión. Fijar DNS público, conservar SNI, rechazar redirecciones, direcciones privadas y respuestas excesivas. Probar IPv4, IPv6 y DNS cambiante. Omitir URL, firma, secreto y argumentos en logs.
+- [x] Implementar `src/validated-webhook-transport.ts` (HTTPS directo, DNS público en cada solicitud, IP fijada en `lookup`, SNI/TLS del hostname original, puertos restringidos, sin proxy, sin seguimiento de redirecciones, timeout 10 s, request 256 KiB y respuesta 4 KiB). Prueba aislada `scripts/test-validated-webhook-transport.mjs`: IPv4/IPv6, redes privadas/documentación/mixtas, bypass por puerto/credenciales, DNS pin y simulación de respuesta 302. PASS. **Sin handshake TLS real hacia callback de ChatGPT.**
+- [x] Crear `src/mcp-event-host.ts`: adaptador personal que integra almacén cifrado, validación por grant del recibo, allowlist explícita de orígenes y transporte HTTPS validado. El propietario persistido es `follow-<SHA256(grant)>`, no metadata `openai/session` ni etiqueta del solicitante. Prueba `scripts/test-mcp-personal-host.mjs` PASS con desafío firmado, persistencia y revocación. Aún no registrado en servidor HTTP.
+- [ ] Prueba real controlada de TLS, IPv4/IPv6 y DNS cambiante contra callback elegible autorizado; revisar no inclusión de URLs, firmas, secretos o argumentos en logs y reportes.
 - [ ] Verificación de desafío firmado único, con caducidad, caché breve por propietario y URL, timeout y error -32015. Contrastar firmas con Standard Webhooks independiente.
 - [ ] Unir suscripción y recibo terminal mediante cola durable. Recuperar cambios de archivo perdidos al arrancar. Identidad estable por suscripción y ejecución. Revalidar permisos y vigencia antes de cada envío.
 - [ ] Probar caída antes y después del POST, duplicados, desorden y baja en vuelo. Reintentos limitados con espera creciente, mismo eventId y firma nueva. Terminar ante 410 y 413. Un 2xx acredita transporte.

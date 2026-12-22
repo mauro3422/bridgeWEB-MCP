@@ -125,3 +125,6 @@ MCP Events 2026-12-21: term_1797892212047_40 PASS. See docs/ROADMAP-MCP-EVENTS.m
 
 ## MCP Events — grant de seguimiento implementado en source, sin activación HTTP (2026-12-21)
 Source y pruebas: `src/work-event-grants.ts`, `src/tools/process-tools.ts`, `src/mcp-events.ts`, `scripts/test-work-follow-grants.mjs`, `scripts/test-mcp-subscriptions.mjs`. `watchCompletion:true` en lanzamiento nuevo emite una capacidad de solo aviso cuyo SHA-256 queda asociado a id/traceId/startedAt del recibo. Caduca a la hora, es revocable por la herramienta `work_follow_revoke` y se valida en cada suscripción. Build y pruebas focalizadas verificados en candidato, HTTP y túnel activos no reiniciados, no hay suscripción externa ni despertar de chat. Seguir `docs/ROADMAP-MCP-EVENTS.md` etapas 1-4; no usar `openai/session` como principal.
+
+## MCP Events — transporte HTTPS de fuente aislada (2026-12-21)
+`src/validated-webhook-transport.ts` y `src/mcp-event-host.ts` implementan política de IP pública/DNS fijado/TLS y adaptador personal de grant a suscripción. `scripts/test-validated-webhook-transport.mjs` y `scripts/test-mcp-personal-host.mjs` PASS aislados. No existe aún publicador activo ni endpoint de suscripción en HTTP; no confundir simulación con webhook real. Siguiente: cola persistente e integración HTTP apagada por defecto; roadmap en docs/ROADMAP-MCP-EVENTS.md.

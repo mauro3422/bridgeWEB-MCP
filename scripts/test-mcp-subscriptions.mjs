@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {randomBytes,createHmac} from 'node:crypto';
+import {randomBytes,createHmac,createHash} from 'node:crypto';
 import {eventRequest,signedHeaders} from '../dist/mcp-events.js';
 import {createWorkReceipt,updateWorkReceipt} from '../dist/tools/work-receipt.js';
 import {issueWorkFollowGrant,verifyWorkFollowGrant,revokeWorkFollowGrant} from '../dist/work-event-grants.js';
@@ -22,7 +22,7 @@ const params={...base,delivery:{...delivery,secret:'whsec_'+key.toString('base64
 const saved=new Map();
 let authorized=true, echo=false, revoked=false, calls=0;
 const host={
-  owns:async(owner,job)=>authorized && owner==='me' && job===base.arguments.job_id,
+  owns:async(owner,job,grant)=>authorized && owner==='follow-'+createHash('sha256').update(grant).digest('hex') && job===base.arguments.job_id && grant===capability.followGrant,
   acceptsOrigin:o=>o==='https://receiver.example.org',
   locked:(_,fn)=>fn(),
   read:id=>saved.get(id) ?? null,
@@ -41,7 +41,8 @@ const advertised=(await eventRequest(host,'me','events/list',{})).events[0];
 assert.equal(advertised.name,base.name);
 assert.ok(JSON.stringify(advertised.inputSchema).includes('follow_grant'));
 assert.ok(!JSON.stringify(advertised.payloadSchema).includes('follow_grant'));
-await assert.rejects(add('other'),/denied/);
+const stranger={...params,arguments:{...params.arguments,follow_grant:randomBytes(32).toString('base64url')}};
+await assert.rejects(add('other',stranger),/Follow capability denied/);
 await assert.rejects(add('me',{...params,delivery:{...params.delivery,url:'https://127.0.0.1/'}}),/callback/);
 assert.equal(calls,0);
 await assert.rejects(add(),e=>e.code===-32015);
@@ -52,7 +53,7 @@ authorized=true; revoked=false;
 const sub=await add();
 assert.equal(sub.id,(await add()).id);
 assert.equal(saved.size,1);
-await eventRequest(host,'other','events/unsubscribe',base);
+await assert.rejects(eventRequest(host,'other','events/unsubscribe',{...base,arguments:stranger.arguments}),/Follow capability denied/);
 assert.equal(saved.size,1);
 await eventRequest(host,'me','events/unsubscribe',base);
 assert.equal(saved.size,0);
