@@ -61,15 +61,40 @@ function localIp(address: string): boolean {
   }
   return !globalIpv6.check(address, "ipv6") || blockedIpv6.check(address, "ipv6");
 }
+// Regional ChatGPT fileParams endpoint observed on the authorized asset import path.
+const CHATGPT_CENTRAL_STORAGE_HOST = "sdmntprcentralus.oaiusercontent.com";
+
+// Do not log or rewrite the capability URL. The first-party origin verifies its
+// signature over TLS; this guard requires a bounded read capability and independently pinned bytes.
+function assertCentralStorageCapability(url: URL, target: z.infer<typeof targetParam>, now = Date.now()) {
+  if (url.hostname.replace(/\.$/, "").toLowerCase() !== CHATGPT_CENTRAL_STORAGE_HOST) return;
+  if (url.hostname !== CHATGPT_CENTRAL_STORAGE_HOST || url.hash)
+    throw new Error("[unsafe-url] The regional file endpoint requires its exact HTTPS host and no fragment");
+  if (!target.expectedSha256 || target.expectedBytes === undefined || target.expectedBytes <= 0)
+    throw new Error("[integrity-required] Regional file downloads require expected SHA-256 and byte count");
+  const unique = (key: string) => {
+    const values = url.searchParams.getAll(key);
+    return values.length === 1 ? values[0] : undefined;
+  };
+  const signature = unique("sig");
+  const expiryValue = unique("se");
+  const expiry = expiryValue ? Date.parse(expiryValue) : NaN;
+  const permission = unique("sp");
+  if (!signature || !Number.isFinite(expiry) || permission !== "r")
+    throw new Error("[unsafe-url] The regional endpoint requires a signed, read-only file capability");
+  if (expiry <= now)
+    throw new Error("[capability-expired] The authorized regional file link has expired; reselect the original file");
+}
+
 // Exact first-party endpoints observed in host-authorized ChatGPT file transfers.
 // A nonempty deployment override still replaces, rather than expands, these defaults.
 export function assetFileDownloadHosts(configured = process.env.BRIDGE_ASSET_FILE_HOSTS): string[] {
-  return (configured || "files.oaiusercontent.com,sdmntprbrazilsouth.oaiusercontent.com")
+  return (configured || `files.oaiusercontent.com,sdmntprbrazilsouth.oaiusercontent.com,${CHATGPT_CENTRAL_STORAGE_HOST}`)
     .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
 }
 
 type CheckedUrl = { url: URL; addresses: LookupAddress[] };
-async function checkUrl(raw: string): Promise<CheckedUrl> {
+async function checkUrl(raw: string, target: z.infer<typeof targetParam>): Promise<CheckedUrl> {
   const url = new URL(raw);
   const testLocal = process.env.NODE_ENV === "test" && process.env.BRIDGE_MCP_TEST_ASSET_LOCALHOST === "1";
   if (testLocal && url.protocol === "http:" && url.hostname === "asset-import-test.invalid")
@@ -83,6 +108,7 @@ async function checkUrl(raw: string): Promise<CheckedUrl> {
   const names = assetFileDownloadHosts();
   if (!names.some(n => host === n || (n.startsWith("*.") && host.endsWith(n.slice(1)))))
     throw new Error(`[unsafe-url] Download hostname not allowlisted: ${host.slice(0, 253)}; verify provider origin before configuring BRIDGE_ASSET_FILE_HOSTS`);
+  assertCentralStorageCapability(url, target);
   const addresses = await dnsLookup(host, { all: true, verbatim: true });
   if (!addresses.length || addresses.some(x => localIp(x.address)))
     throw new Error("[unsafe-url] Private / invalid DNS answer");
@@ -198,7 +224,7 @@ async function importFiles(args: z.infer<typeof input>) {
   }
   // Validate the entire batch before contacting any download endpoint; pin DNS results.
   // A dry-run receipt never authorizes a later import: each actual call revalidates.
-  const checked = await Promise.all(args.files.map(file => checkUrl(file.download_url)));
+  const checked = await Promise.all(args.files.map((file, i) => checkUrl(file.download_url, args.targets[i]!)));
   if (args.preflightOnly) return {
     preflightOnly: true, policyPassed: true, downloadChecked: false, integrityVerified: false, count: checked.length,
     sources: checked.map(({url, addresses}, i) => ({hostname: url.hostname, resolvedAddressCount: addresses.length,
