@@ -64,14 +64,18 @@ function localIp(address: string): boolean {
   }
   return !globalIpv6.check(address, "ipv6") || blockedIpv6.check(address, "ipv6");
 }
-// Regional ChatGPT fileParams endpoint observed on the authorized asset import path.
-const CHATGPT_CENTRAL_STORAGE_HOST = "sdmntprcentralus.oaiusercontent.com";
+// Exact regional ChatGPT endpoints observed on the authorized asset import path.
+const CHATGPT_REGIONAL_STORAGE_HOSTS = [
+  "sdmntprcentralus.oaiusercontent.com",
+  "sdmntpreastus3.oaiusercontent.com",
+] as const;
+const guardedRegionalStorageHosts: ReadonlySet<string> = new Set(CHATGPT_REGIONAL_STORAGE_HOSTS);
 
 // Do not log or rewrite the capability URL. The first-party origin verifies its
 // signature over TLS; this guard requires a bounded read capability and independently pinned bytes.
-function assertCentralStorageCapability(url: URL, target: z.infer<typeof targetParam>, now = Date.now()) {
-  if (url.hostname.replace(/\.$/, "").toLowerCase() !== CHATGPT_CENTRAL_STORAGE_HOST) return;
-  if (url.hostname !== CHATGPT_CENTRAL_STORAGE_HOST || url.hash)
+function assertRegionalStorageCapability(url: URL, target: z.infer<typeof targetParam>, now = Date.now()) {
+  if (!guardedRegionalStorageHosts.has(url.hostname.replace(/\.$/, "").toLowerCase())) return;
+  if (!guardedRegionalStorageHosts.has(url.hostname) || url.hash)
     throw new Error("[unsafe-url] The regional file endpoint requires its exact HTTPS host and no fragment");
   if (!target.expectedSha256 || target.expectedBytes === undefined || target.expectedBytes <= 0)
     throw new Error("[integrity-required] Regional file downloads require expected SHA-256 and byte count");
@@ -92,7 +96,7 @@ function assertCentralStorageCapability(url: URL, target: z.infer<typeof targetP
 // Exact first-party endpoints observed in host-authorized ChatGPT file transfers.
 // A nonempty deployment override still replaces, rather than expands, these defaults.
 export function assetFileDownloadHosts(configured = process.env.BRIDGE_ASSET_FILE_HOSTS): string[] {
-  return (configured || `files.oaiusercontent.com,sdmntprbrazilsouth.oaiusercontent.com,${CHATGPT_CENTRAL_STORAGE_HOST}`)
+  return (configured || `files.oaiusercontent.com,sdmntprbrazilsouth.oaiusercontent.com,${CHATGPT_REGIONAL_STORAGE_HOSTS.join(",")}`)
     .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
 }
 
@@ -111,7 +115,7 @@ async function checkUrl(raw: string, target: z.infer<typeof targetParam>): Promi
   const names = assetFileDownloadHosts();
   if (!names.some(n => host === n || (n.startsWith("*.") && host.endsWith(n.slice(1)))))
     throw new Error(`[unsafe-url] Download hostname not allowlisted: ${host.slice(0, 253)}; verify provider origin before configuring BRIDGE_ASSET_FILE_HOSTS`);
-  assertCentralStorageCapability(url, target);
+  assertRegionalStorageCapability(url, target);
   const addresses = await dnsLookup(host, { all: true, verbatim: true });
   if (!addresses.length || addresses.some(x => localIp(x.address)))
     throw new Error("[unsafe-url] Private / invalid DNS answer");
