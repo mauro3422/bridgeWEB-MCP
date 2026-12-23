@@ -10,6 +10,8 @@ import https from "node:https";
 import { z } from "zod";
 import type { BridgeToolModule } from "./types.js";
 import { resolveToolPath } from "./shared/path.js";
+import { OWNER_ASSET_POLICY, OWNER_HEADER_BYTES, classifyOwnerAsset, checkOwnerDestination, fileIdentity,
+  ownerAssetReadback, planOwnerAsset, removeIfSameStagedFile } from "./asset-intake-policy.js";
 
 const MAX_FILE = 512 * 1024 * 1024;
 const MAX_FILES = 8;
@@ -33,6 +35,7 @@ const input = z.object({
   manifestPath: z.string().optional(),
   overwrite: z.boolean().default(false),
   preflightOnly: z.boolean().default(false),
+  intake: z.object({profile:z.literal(OWNER_ASSET_POLICY), ownerRoot:z.string().min(1)}).strict().optional(),
 });
 
 const blockedIpv4 = new BlockList();
@@ -157,7 +160,8 @@ function detectMime(h: Buffer): string {
   if (h.subarray(0,6).toString("ascii") === "BLENDER") return "application/x-blender";
   return "application/octet-stream";
 }
-async function transferOne(file: z.infer<typeof fileParam>, target: z.infer<typeof targetParam>, byteBudget: number, checked: CheckedUrl) {
+async function transferOne(file: z.infer<typeof fileParam>, target: z.infer<typeof targetParam>, byteBudget: number, checked: CheckedUrl,
+  ownerPlan?: Awaited<ReturnType<typeof planOwnerAsset>>) {
   const outputPath = resolveToolPath(target.outputPath, { access:"write" });
   const temp = outputPath + ".incoming-" + crypto.randomUUID();
   const { url, addresses } = checked;
@@ -177,6 +181,7 @@ async function transferOne(file: z.infer<typeof fileParam>, target: z.infer<type
     await fs.mkdir(path.dirname(outputPath), { recursive:true });
     const stream = await fs.open(temp, "wx");
     const hash = crypto.createHash("sha256");
+    const headerLimit = ownerPlan ? OWNER_HEADER_BYTES : 32;
     let bytes = 0; let header = Buffer.alloc(0);
     try {
       try {
@@ -184,7 +189,7 @@ async function transferOne(file: z.infer<typeof fileParam>, target: z.infer<type
           const chunk = Buffer.from(packet);
           bytes += chunk.length;
           if (bytes > byteBudget) throw new Error("[too-large] Stream exceeded its remaining import budget");
-          if (header.length < 32) header = Buffer.concat([header, chunk]).subarray(0, 32);
+          if (header.length < headerLimit) header = Buffer.concat([header, chunk.subarray(0, headerLimit - header.length)]);
           hash.update(chunk);
           await stream.writeFile(chunk);
         }
@@ -200,10 +205,11 @@ async function transferOne(file: z.infer<typeof fileParam>, target: z.infer<type
     if (target.expectedBytes !== undefined && target.expectedBytes !== bytes)
       throw new Error("[integrity-mismatch] File length differs");
     const mime = detectMime(header);
-    if (file.mime_type && file.mime_type.toLowerCase() !== mime && mime !== "application/octet-stream" &&
+    const artifact = ownerPlan ? classifyOwnerAsset(ownerPlan,header,mime,file.mime_type,file.file_name) : null;
+    if (!artifact && file.mime_type && file.mime_type.toLowerCase() !== mime && mime !== "application/octet-stream" &&
         file.mime_type.toLowerCase() !== "application/octet-stream")
       throw new Error("[integrity-mismatch] Declared MIME differs from signature");
-    return { outputPath, temp, bytes, sha256, mime, fileId: file.file_id, sourceName: file.file_name ?? null };
+    return { outputPath, temp, bytes, sha256, mime, fileId: file.file_id, sourceName: file.file_name ?? null, ...(artifact && ownerPlan ? {artifact,ownerRelativePath:ownerPlan.relativePath} : {}) };
   } catch (error) { await fs.rm(temp, { force: true }).catch(()=>undefined); throw error; }
   finally { response?.destroy(); clearTimeout(timer); }
 }
@@ -218,6 +224,26 @@ async function importFiles(args: z.infer<typeof input>) {
   if (manifest && (path.extname(manifest).toLowerCase()!==".json" || paths.includes(manifest)))
     throw new Error("Invalid manifest target");
   if (args.overwrite) throw new Error("Overwrite intentionally unsupported for newly imported file assets");
+  // The caller's requested scope constrains but never authorizes a write.
+  // Existing host project binding and path policy remain mandatory.
+  if (args.intake && !path.isAbsolute(args.intake.ownerRoot)) throw new Error("[asset-policy] Absolute owner root required");
+  const ownerRoot = args.intake ? resolveToolPath(args.intake.ownerRoot,{access:"write"}) : null;
+  if (ownerRoot && !manifest) throw new Error("[asset-policy] Owner-verified profile requires a receipt path");
+  const ownerPlans = ownerRoot ? await Promise.all(args.targets.map((target,i)=>planOwnerAsset(ownerRoot,{...target,outputPath:paths[i]!}))) : null;
+  const ownerManifest = ownerRoot && manifest ? await checkOwnerDestination(ownerRoot,manifest) : null;
+  if (ownerPlans) {
+    const canon = ownerPlans.map(x=>x.target.toLowerCase());
+    if (ownerManifest) canon.push(ownerManifest.canonical.toLowerCase());
+    if (new Set(canon).size!==canon.length) throw new Error("[asset-policy] Repeated canonical destination");
+  }
+  const checkTargetNow=async (i:number)=>{
+    const plan=ownerPlans?.[i];
+    if (plan && ownerRoot) {
+      const refreshed=await planOwnerAsset(ownerRoot,{...args.targets[i]!,outputPath:paths[i]!});
+      if (refreshed.target!==plan.target) throw new Error("[asset-policy] Destination owner resolution changed");
+    }
+    return plan;
+  };
   for (const p of [...paths, ...(manifest?[manifest]:[])]) {
     try { await fs.access(p); throw new Error("Existing destination: " + p); }
     catch(e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
@@ -229,33 +255,67 @@ async function importFiles(args: z.infer<typeof input>) {
     preflightOnly: true, policyPassed: true, downloadChecked: false, integrityVerified: false, count: checked.length,
     sources: checked.map(({url, addresses}, i) => ({hostname: url.hostname, resolvedAddressCount: addresses.length,
       expectedSha256: args.targets[i]!.expectedSha256 ?? null, expectedBytes: args.targets[i]!.expectedBytes ?? null})),
+    ...(ownerPlans ? {artifactIntakeProfile:OWNER_ASSET_POLICY, declaredItems:ownerPlans.length} : {}),
     note: "URL/DNS/path policy only; no download or write. Import revalidates.",
   };
   const staged: Stage[] = [];
   const committed: string[] = [];
+  const ids = new Map<string,Awaited<ReturnType<typeof fileIdentity>>>();
+  const readbacks = new Map<string,Awaited<ReturnType<typeof ownerAssetReadback>>>();
+  let manifestTemp: string|null = null;
   let remainingBytes = MAX_TOTAL;
   try {
     for (let i=0; i<args.files.length; i++) {
-      const x = await transferOne(args.files[i]!, args.targets[i]!, Math.min(MAX_FILE, remainingBytes), checked[i]!);
+      const plan=await checkTargetNow(i);
+      const x = await transferOne(args.files[i]!, args.targets[i]!, Math.min(MAX_FILE, remainingBytes), checked[i]!, plan);
       staged.push(x);
       remainingBytes -= x.bytes;
     }
-    for (const item of staged) {
-      // Never replace a file that appeared mid-download.
-      // Atomic no-clobber commit on the same filesystem (staged in destination directory).
-      await fs.link(item.temp, item.outputPath);
+    for (const [i,item] of staged.entries()) {
+      const plan=await checkTargetNow(i);
+      const id=plan ? await fileIdentity(item.temp) : null;
+      // The existing no-clobber commit still owns the hard link.
+      await fs.link(item.temp,item.outputPath);
       committed.push(item.outputPath);
+      if (plan && id) {
+        ids.set(item.outputPath,id);
+        readbacks.set(item.outputPath,await ownerAssetReadback(item.outputPath,plan,id));
+      }
       await fs.rm(item.temp,{force:true});
     }
+    const saved=staged.map(({temp,...rest})=>({ ...rest,
+      ...(readbacks.has(rest.outputPath)?{readback:readbacks.get(rest.outputPath)}:{})}));
     if (manifest) {
-      await fs.mkdir(path.dirname(manifest), { recursive:true });
-      await fs.writeFile(manifest,JSON.stringify({schemaVersion:1,createdAt:new Date().toISOString(),items:staged.map(({temp,...rest})=>rest)},null,2),{encoding:"utf8",flag:"wx"});
-      committed.push(manifest);
+      await fs.mkdir(path.dirname(manifest), {recursive:true});
+      if (ownerRoot && ownerPlans && ownerManifest) {
+        const now=await checkOwnerDestination(ownerRoot,manifest);
+        if (now.canonical!==ownerManifest.canonical) throw new Error("[asset-policy] Receipt owner resolution changed");
+        const content=Buffer.from(JSON.stringify({schemaVersion:2,profile:OWNER_ASSET_POLICY,ownerRoot,
+          createdAt:new Date().toISOString(),items:saved},null,2),"utf8");
+        const expected={bytes:content.length,sha256:crypto.createHash("sha256").update(content).digest("hex")};
+        manifestTemp=manifest+".incoming-"+crypto.randomUUID();
+        await fs.writeFile(manifestTemp,content,{flag:"wx"});
+        const id=await fileIdentity(manifestTemp);
+        await fs.link(manifestTemp,manifest);
+        committed.push(manifest);
+        ids.set(manifest,id);
+        await ownerAssetReadback(manifest,expected,id);
+        await fs.rm(manifestTemp,{force:true});
+        manifestTemp=null;
+      } else {
+        await fs.writeFile(manifest,JSON.stringify({schemaVersion:1,createdAt:new Date().toISOString(),items:saved},null,2),{encoding:"utf8",flag:"wx"});
+        committed.push(manifest);
+      }
     }
-    return {count:staged.length,saved:staged.map(({temp,...rest})=>rest),manifestPath:manifest,verified:true,transport:"chatgpt-authorized-file-parameter",encodedPayloadInText:false};
+    return {count:staged.length,saved,manifestPath:manifest,verified:true,transport:"chatgpt-authorized-file-parameter",encodedPayloadInText:false,
+      ...(ownerPlans?{artifactIntakeProfile:OWNER_ASSET_POLICY,committedReadbackVerified:true}:{})};
   } catch(err) {
     await Promise.all(staged.map(s=>fs.rm(s.temp,{force:true}).catch(()=>undefined)));
-    await Promise.all(committed.map(p=>fs.rm(p,{force:true}).catch(()=>undefined)));
+    if (manifestTemp) await fs.rm(manifestTemp,{force:true}).catch(()=>undefined);
+    await Promise.all(committed.map(p=>{
+      const id=ids.get(p);
+      return (id?removeIfSameStagedFile(p,id):fs.rm(p,{force:true})).catch(()=>undefined);
+    }));
     throw err;
   }
 }
@@ -268,7 +328,10 @@ export const assetFileToolModule: BridgeToolModule = {
    type:"object",properties:{
     files:{type:"array",minItems:1,maxItems:MAX_FILES,items:{type:"object",properties:{download_url:{type:"string"},file_id:{type:"string"},mime_type:{type:"string"},file_name:{type:"string"}},required:["download_url","file_id"],additionalProperties:false}},
     targets:{type:"array",minItems:1,maxItems:MAX_FILES,items:{type:"object",properties:{outputPath:{type:"string"},expectedSha256:{type:"string",pattern:"^[a-fA-F0-9]{64}$"},expectedBytes:{type:"number",minimum:0,maximum:MAX_FILE}},required:["outputPath"],additionalProperties:false}},
-    manifestPath:{type:"string"},overwrite:{type:"boolean",default:false},preflightOnly:{type:"boolean",default:false}
+    manifestPath:{type:"string"},overwrite:{type:"boolean",default:false},preflightOnly:{type:"boolean",default:false},
+    intake:{type:"object",properties:{profile:{type:"string",enum:[OWNER_ASSET_POLICY]},ownerRoot:{type:"string",minLength:1}},
+      required:["profile","ownerRoot"],additionalProperties:false,
+      description:"Opt-in exact byte/SHA contract in an owner folder. Requires manifestPath. 3MF/G-code are QA only; copying never installs, executes, or approves printing."}
    },required:["files","targets"],additionalProperties:false
   }, _meta:{"openai/fileParams":["files"]},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}
  }],
