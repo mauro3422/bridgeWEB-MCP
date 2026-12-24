@@ -86,7 +86,7 @@ async function failNoContact(label,{url,targets,configured,dnsAddresses,match,al
     if(!allowDns)assert.equal(t.dns.length,0);
  });
 }
-await inv('exact default set only',()=>{const c=make(source.post);assert.deepEqual([...c.m.assetFileDownloadHosts()],[...legacy,central,e3]);});
+await inv('exact default set only',()=>{const c=make(source.post);assert.deepEqual([...c.m.assetFileDownloadHosts()],[...legacy,central,e3,"sdmntpritalynorth.oaiusercontent.com"]);});
 await inv('dry-run approves exact path without a GET or write',async()=>{const t=make(source.post);const res=await t.m.importFiles(args(undefined,{preflightOnly:true}));assert(res.policyPassed&&!res.downloadChecked&&!res.integrityVerified);assert.deepEqual(t.dns,[e3]);assert.equal(t.reqs.length+t.fileMap.size,0);});
 await inv('exact EastUS3 downloads staged bytes to one verified target and receipt',async()=>{const t=make(source.post);const m=await t.m.importFiles(args());assert(m.verified&&m.count===1&&m.transport==='chatgpt-authorized-file-parameter');assert.equal(digest(t.fileMap.get(target1).bytes),artifact.sha256);assert.equal(JSON.parse(t.fileMap.get(receipt).bytes).items[0].sha256,artifact.sha256);assert.equal(t.fileMap.size,2);assert.deepEqual(t.reqs,[e3]);});
 await inv('Central US and both historical exact names continue to work',async()=>{for(const host of [central,...legacy]){const t=make(source.post);const r=await t.m.importFiles(args([host===central?approved(host):'https://'+host+'/synthetic-fixture']));assert(r.verified);assert.deepEqual(t.reqs,[host]);}});

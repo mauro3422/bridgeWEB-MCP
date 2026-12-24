@@ -68,6 +68,7 @@ function localIp(address: string): boolean {
 const CHATGPT_REGIONAL_STORAGE_HOSTS = [
   "sdmntprcentralus.oaiusercontent.com",
   "sdmntpreastus3.oaiusercontent.com",
+  "sdmntpritalynorth.oaiusercontent.com",
 ] as const;
 const guardedRegionalStorageHosts: ReadonlySet<string> = new Set(CHATGPT_REGIONAL_STORAGE_HOSTS);
 
