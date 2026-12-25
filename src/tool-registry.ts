@@ -75,7 +75,7 @@ const readOnlyToolNames = new Set([
 
 const destructiveToolNames = new Set([
   "write_text_file", "apply_patch", "edit_lines", "run_command", "terminal_start", "terminal_write", "terminal_stop",
-  "work_once", "work_begin", "work_feed", "work_finish",
+  "work_once", "work_begin", "work_feed", "work_finish", "work_follow_revoke",
   "git_create_branch", "git_restore_file", "git_set_remote", "git_commit_all", "git_push_current_branch", "git_multi_repo_publish",
   "project_profile_save", "project_context_initialize", "project_context_update", "project_context_recover_core", "project_context_capture", "workspace_snapshot", "workspace_rollback", "cache_prune", "windows_admin_cache_cleanup",
   "bridge_request_restart", "bridge_verify_all", "workflow_guide_create", "mssr_skill_maintenance_index", "bridge_tool_action", "roblox_mcp_action", "roblox_studio_window_capture_save", "roblox_screen_capture_save", "roblox_photo_capture_job", "roblox_place_save",

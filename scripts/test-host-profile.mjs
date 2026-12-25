@@ -80,7 +80,7 @@ try{
   await fs.writeFile(path.join(store,id+".json"),snapshot);
   const view=await client.callTool({name:"gcode_workspace_open",arguments:{snapshotId:id}});
   assert.match(JSON.stringify(view),/fixture/);
-  ok("real stdio launch: 162 tools, workspace read, unrouted write blocked, profile denied, local G-code snapshot");
+  ok("real stdio launch: 163 tools, workspace read, unrouted write blocked, profile denied, local G-code snapshot");
   const project=path.join(workspace,"first-project");
   await fs.mkdir(project);
   const tool=async(name,args)=>{
@@ -170,8 +170,8 @@ try{
   assert.equal(response.status,200);
   const raw=await response.text(),line=raw.split(/\r?\n/).find(x=>x.startsWith("data: "));
   assertPortableCatalog(JSON.parse(line?line.slice(6):raw).result.tools);
-  ok("real HTTP launch with separate code/runtime roots and 162 tools");
-  console.log(JSON.stringify({checks,workspaceSeparated:true,portableTools:162}));
+  ok("real HTTP launch with separate code/runtime roots and 163 tools");
+  console.log(JSON.stringify({checks,workspaceSeparated:true,portableTools:163}));
 }finally{
   if(client)await client.close().catch(()=>{});
   if(child&&child.exitCode===null&&child.signalCode===null){
@@ -184,9 +184,10 @@ try{
 
 function assertPortableCatalog(tools) {
   const names = new Set(tools.map(tool => tool.name));
-  assert.equal(tools.length, 162);
+  assert.equal(tools.length, 163);
   assert.equal(names.size, tools.length);
   assert.ok(names.has('git_regression_audit'));
+  assert.ok(names.has('work_follow_revoke'));
   for (const name of ['sala_consultar', 'sala_registrar', 'mcp_local_consultar', 'mcp_local_gestionar']) {
     assert.ok(!names.has(name), name);
   }

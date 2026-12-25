@@ -47,3 +47,6 @@ Local Secure MCP Tunnel does not assert a per-human principal. A fresh work_begi
 
 ## MCP Events — validated callback transport candidate
 The personal-only EventHost derives its stored subscription principal from SHA-256 of a freshly issued work follow grant, binds it to the durable receipt and uses a strict HTTPS public-IP pinned transport. These are isolated candidate modules, not evidence of a real ChatGPT callback or an enabled MCP Events server. See docs/ROADMAP-MCP-EVENTS.md.
+
+## Completion delivery
+The private subscription store owns the delivery queue. Use one stable event per subscription. Never enqueue a bearer token, output or command.

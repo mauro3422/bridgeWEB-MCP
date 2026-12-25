@@ -47,3 +47,7 @@ Actualización del 21 de diciembre de 2026. [Evidencia histórica](HANDOFF-MCP-E
 - [ ] MSSR evalúa la evidencia y separa revisión, bloqueo y cierre. Nunca inferir éxito por silencio. Deduplicar con Sala. Los datos del evento no otorgan autoridad.
 - [ ] Codex puede avanzar en paralelo a 2. Conectar Stop a recibos verificados, persistir una única revisión por sesión y turno, respetar stop_hook_active y cancelación. Probar primero en un perfil aislado. No confundir prolongación del turno con inicio desde reposo.
 - [ ] Tras el piloto evaluar fallos, desbloqueos y mensajes de Sala por separado. Limitar recurrencia y permitir baja. No activar acciones automáticas hasta comprobar ausencia de bucles.
+
+## 0.6.218
+- [x] SQLite queue with leases, retry limits and unsubscribe cleanup.
+- [ ] Connect completion scanner, signed dispatch and isolated HTTP test. Verify actual post-turn delivery separately.

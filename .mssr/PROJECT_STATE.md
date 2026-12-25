@@ -128,3 +128,6 @@ Source y pruebas: `src/work-event-grants.ts`, `src/tools/process-tools.ts`, `src
 
 ## MCP Events — transporte HTTPS de fuente aislada (2026-12-21)
 `src/validated-webhook-transport.ts` y `src/mcp-event-host.ts` implementan política de IP pública/DNS fijado/TLS y adaptador personal de grant a suscripción. `scripts/test-validated-webhook-transport.mjs` y `scripts/test-mcp-personal-host.mjs` PASS aislados. No existe aún publicador activo ni endpoint de suscripción en HTTP; no confundir simulación con webhook real. Siguiente: cola persistente e integración HTTP apagada por defecto; roadmap en docs/ROADMAP-MCP-EVENTS.md.
+
+## MCP Events branch status
+0.6.218 candidate based on b74e6ce. Portable revocation and SQLite queue verified by test-mcp-delivery, test-host-profile, test-mcp-events and test-work-follow-grants. Typecheck and build passed. No HTTP activation or ChatGPT delivery evidence. Preserve unrelated local main commits.
