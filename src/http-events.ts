@@ -7,7 +7,13 @@ import {eventDefinition,eventRequest} from "./mcp-events.js";
 
 export type EventHandler=(method:string,input:unknown)=>Promise<unknown>;
 export function httpEvents(){
-  if(process.env.BRIDGE_MCP_EVENTS_ENABLED===undefined &&
+  // Local operator opt-in, scoped to this working directory. Never infer
+  // approval from a discovery request or accept a path from the caller.
+  const local=process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA,"MauroPrime","bridge-events");
+  const useLocal=process.env.BRIDGE_MCP_EVENTS_ENABLED===undefined && local &&
+    existsSync(path.join(local,"root.txt")) &&
+    readFileSync(path.join(local,"root.txt"),"utf8").trim()===process.cwd();
+  if(!useLocal && process.env.BRIDGE_MCP_EVENTS_ENABLED===undefined &&
      existsSync(path.resolve(".runtime","events-discovery.enabled"))){
     let lists=0, attempts=0;
     let pendingOrigin:string|undefined;
@@ -27,9 +33,9 @@ export function httpEvents(){
     };
     return {host,start(){},async close(){},status:()=>({enabled:false,discovery:true,lists,attempts,pendingOrigin})};
   }
-  if(process.env.BRIDGE_MCP_EVENTS_ENABLED!=="1") return;
-  const keyFile=process.env.BRIDGE_MCP_EVENTS_KEY_FILE;
-  const origins=(process.env.BRIDGE_MCP_EVENTS_ORIGINS??"").split(",").map(x=>x.trim());
+  if(!useLocal && process.env.BRIDGE_MCP_EVENTS_ENABLED!=="1") return;
+  const keyFile=useLocal && local ? path.join(local,"store.key") : process.env.BRIDGE_MCP_EVENTS_KEY_FILE;
+  const origins=useLocal ? ["https://connectors.api.openai.com"] : (process.env.BRIDGE_MCP_EVENTS_ORIGINS??"").split(",").map(x=>x.trim());
   if(!keyFile || !path.isAbsolute(keyFile) || origins.some(x=>!x.startsWith("https://") || new URL(x).origin!==x))
     throw Error("Expected absolute events key file and exact HTTPS origins");
   const host=createPersonalEventHost({
@@ -38,14 +44,28 @@ export function httpEvents(){
   });
   let running:Promise<void>|undefined;
   let timer:NodeJS.Timeout|undefined;
-  let failures=0;
+  let failures=0, delivered=0, subscribed=0, attempts=0;
+  let lastError:string|undefined;
   function tick(){
     if(running) return;
-    running=host.dispatch().then(()=>{},()=>{failures++}).finally(()=>{running=undefined});
+    running=host.dispatch().then(n=>{delivered+=n;},()=>{failures++}).finally(()=>{running=undefined});
   }
   return {
-    host:(method:string,input:unknown)=>eventRequest(host,"personal",method,input),
-    status:()=>({enabled:true,failures}),
+    host:async(method:string,input:unknown)=>{
+      if(method==="events/subscribe") attempts++;
+      try {
+        const result=await eventRequest(host,"personal",method,input);
+        if(method==="events/subscribe"){subscribed++;lastError=undefined;}
+        return result;
+      } catch(error){
+        if(method==="events/subscribe"){
+          const reason=error instanceof Error?error.message:"";
+          lastError=["Invalid subscription","Follow capability denied","Invalid callback","Invalid signing key","CallbackEndpointError","Access revoked"].includes(reason)?reason:"other";
+        }
+        throw error;
+      }
+    },
+    status:()=>({enabled:true,failures,attempts,subscribed,delivered,lastError}),
     start(){ if(!timer){timer=setInterval(tick,5000);timer.unref();tick();} },
     async close(){clearInterval(timer);await running;host.close();}
   };
