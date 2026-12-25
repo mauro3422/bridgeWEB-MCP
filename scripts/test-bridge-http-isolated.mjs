@@ -84,8 +84,22 @@ try {
     BRIDGE_MCP_PROJECT_SITUATION_ROOT: root,
   };
 
-  bridge = spawn(process.execPath, [path.join(root, "dist", "http.js")], {
-    cwd: root,
+  const discovery=process.argv.includes("--discovery");
+  const events=process.argv.includes("--events");
+  env.BRIDGE_MCP_EVENTS_ENABLED=events?"1":"0";
+  if(events){
+    env.BRIDGE_MCP_EVENTS_KEY_FILE=path.join(temp,"events.key");
+    await fs.writeFile(env.BRIDGE_MCP_EVENTS_KEY_FILE,(await import("node:crypto")).randomBytes(32));
+    env.BRIDGE_MCP_EVENTS_ORIGINS="https://receiver.example.org";
+  }
+  if(discovery){
+    delete env.BRIDGE_MCP_EVENTS_ENABLED;
+    await fs.mkdir(path.join(temp,".runtime"));
+    await fs.writeFile(path.join(temp,".runtime","events-discovery.enabled"),"");
+  }
+  env.TEST_CAPTURE=path.join(temp,"captured.jsonl");
+  bridge = spawn(process.execPath, [...(events?["--import","./scripts/isolated-event-receiver.mjs"]:[]),path.join(root, "dist", "http.js")], {
+    cwd: discovery?temp:root,
     env,
     stdio: ["ignore", "ignore", "pipe"],
     windowsHide: true,
@@ -99,6 +113,61 @@ try {
   assert.equal(statusResponse.ok, true, "isolated candidate /status must respond");
   const status = await statusResponse.json();
   assert.equal(status.server?.version, packageJson.version, "isolated HTTP process must report this worktree's package version");
+  let session;
+  async function rpc(method,modern,params={}){
+    const version="2026-07-28";
+    const headers={"content-type":"application/json",accept:"application/json, text/event-stream"};
+    if(modern){
+      headers["mcp-method"]=method;
+      headers["mcp-protocol-version"]=version;
+      params._meta={"io.modelcontextprotocol/protocolVersion":version,"io.modelcontextprotocol/clientInfo":{name:"test",version:"1"},"io.modelcontextprotocol/clientCapabilities":{}};
+    } else if(session) headers["mcp-session-id"]=session;
+    const response=await fetch(baseUrl+"/mcp",{method:"POST",headers,signal:AbortSignal.timeout(8000),body:JSON.stringify({jsonrpc:"2.0",method,id:1,params})});
+    if(!modern && method==="initialize") session=response.headers.get("mcp-session-id");
+    const raw=await response.text();
+    const line=raw.split(/\r?\n/).find(x=>x.startsWith("data: "));
+    return JSON.parse(line?line.slice(6):raw);
+  }
+  for(const modern of [false,true]){
+    const init=modern?await rpc("server/discover",true):await rpc("initialize",false,{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"test",version:"1"}});
+    assert.ok(init.result?.capabilities?.tools,JSON.stringify(init.error));
+    assert.equal(!!init.result.capabilities.events,events||discovery,"events capability modern="+modern);
+    const list=await rpc("events/list",modern);
+    if(events||discovery){
+      assert.equal(list.result?.events[0]?.name,"bridge.job.completed",JSON.stringify(list.error));
+      for(const method of ["events/subscribe","events/unsubscribe"]){
+        const bad=await rpc(method,modern,{});
+        assert.ok(bad.error && bad.error.code!==-32601,JSON.stringify(bad));
+      }
+    } else assert.ok(list.error);
+    console.log("PASS discovery and event routing",{modern,events});
+  }
+  if(events){
+    process.env.BRIDGE_MCP_METRICS_DIR=dataDir;
+    const {processToolModule}=await import("../dist/tools/process-tools.js");
+    const result=await processToolModule.handlers.work_begin({
+      command:'node -e "setTimeout(()=>process.exit(7),1000)"',cwd:root,traceId:"http-event-test",watchCompletion:true,
+    });
+    const args={name:"bridge.job.completed",arguments:{job_id:result.id,follow_grant:result.completionWatch.followGrant},
+      delivery:{mode:"webhook",url:"https://receiver.example.org/hook"}};
+    const sub=await rpc("events/subscribe",true,{...args,delivery:{...args.delivery,secret:"whsec_"+Buffer.alloc(32,7).toString("base64")}});
+    assert.ok(sub.result?.id,JSON.stringify(sub.error));
+    for(let i=0;i<75;i++){
+      if(await fs.stat(env.TEST_CAPTURE).catch(()=>null)) break;
+      await sleep(200);
+    }
+    const event=JSON.parse(await fs.readFile(env.TEST_CAPTURE,"utf8"));
+    assert.deepEqual(event.data,{job_id:result.id,exit_code:7});
+    assert.equal(event.name,args.name);
+    assert.ok((await rpc("events/unsubscribe",false,args)).result);
+    console.log("PASS HTTP signed challenge, real job, background delivery and unsubscribe");
+  }
+  if(discovery){
+    const info=(await (await fetch(baseUrl+"/status")).json()).limits.events;
+    assert.equal(info.lists,2);
+    assert.equal(info.attempts,2);
+    assert.equal(info.enabled,false);
+  }
   beginPhase("metrics initialization");
   const metricsStatusResponse = await fetch(`${baseUrl}/api/metrics/status`, { signal: AbortSignal.timeout(2_000) });
   assert.equal(metricsStatusResponse.ok, true, "isolated HTTP process must initialize its temporary metrics schema");

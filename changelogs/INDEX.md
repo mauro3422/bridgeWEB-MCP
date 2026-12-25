@@ -3,6 +3,7 @@
 Versioned release notes are the canonical change-history surface for MSSR debugging, maintenance, and persistence checks.
 
 ## Current releases
+- [0.6.219](0.6.219.md) - HTTP event discovery and opt-in delivery.
 - [0.6.218](0.6.218.md) - Portable follow revocation and durable delivery queue (candidate).
 - [0.6.217](0.6.217.md) - Local coordination, regression review, observability and HTTP readiness fixes (local HTTP active; publication pending).
 - [0.6.216](0.6.216.md) - Concurrent project attribution and source checkout onboarding (source candidate).

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { createMcpHandler, isLegacyRequest } from "@modelcontextprotocol/server";
 import { toNodeHandler, toWebRequest } from "@modelcontextprotocol/node";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import {httpEvents} from "./http-events.js";
 import { createBridgeServer, createModernBridgeServer } from "./bridge-server.js";
 import { getBridgeHttpConfig, SERVER_NAME, SERVER_VERSION } from "./config.js";
 import { renderDashboardHtml } from "./dashboard.js";
@@ -111,8 +112,9 @@ const dashboardWorkerReadyWaiters = new Map<DashboardWorkerKind, {
   timeout: ReturnType<typeof setTimeout>;
 }>();
 
+const eventRuntime=httpEvents();
 const modernMcpHandler = createMcpHandler(
-  () => createModernBridgeServer(),
+  () => createModernBridgeServer(eventRuntime?.host),
   {
     legacy: "reject",
     responseMode: "auto",
@@ -340,6 +342,7 @@ function getStatus() {
       capacityReclaimIdleMs: SESSION_CAPACITY_RECLAIM_IDLE_MS,
       anonymousTransportTtlMs: ANONYMOUS_TRANSPORT_TTL_MS,
       cleanupIntervalMs: CLEANUP_INTERVAL_MS,
+      events:eventRuntime?.status()??{enabled:false},
       maxRequestBodyBytes: MAX_REQUEST_BODY_BYTES,
       httpKeepAliveTimeoutMs: HTTP_KEEP_ALIVE_TIMEOUT_MS,
       httpKeepAliveTimeoutBufferMs: HTTP_KEEP_ALIVE_TIMEOUT_BUFFER_MS,
@@ -812,7 +815,7 @@ async function reserveTransportCapacity(requestId: string): Promise<void> {
 async function createTransport(requestId: string): Promise<BridgeHttpTransport> {
   await reserveTransportCapacity(requestId);
   try {
-    const mcpServer = createBridgeServer();
+    const mcpServer = createBridgeServer(eventRuntime?.host);
     let transport: BridgeHttpTransport;
 
     transport = new WebStandardStreamableHTTPServerTransport({
@@ -1284,6 +1287,7 @@ async function main() {
         closeRobloxMcpConnection(),
       ]);
       log("info", "shutdown complete", { signal });
+      await eventRuntime?.close();
       process.exit(0);
     });
 
@@ -1326,6 +1330,7 @@ async function main() {
   });
 
   httpServer.listen(config.port, config.host, () => {
+    eventRuntime?.start();
     recordHttpStartupPhase("listen-ready");
     log("info", "HTTP MCP listening", {
       server: { name: SERVER_NAME, version: SERVER_VERSION },

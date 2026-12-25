@@ -1,3 +1,5 @@
+import {registerEvents} from "./http-events.js";
+import type {EventHandler} from "./http-events.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { Server as ModernServer } from "@modelcontextprotocol/server";
 import { dotAlerts } from "./dot-alerts.js";
@@ -1359,14 +1361,14 @@ function configureBridgeServer(server: BridgeServerSurface, modern: boolean) {
   else server.setRequestHandler(CallToolRequestSchema, callTool);
 }
 
-function bridgeServerOptions() {
+function bridgeServerOptions(events?:EventHandler) {
   const profile = getBridgeToolProfile();
   if (profile === "portable") return {
-    capabilities: { tools: { listChanged: true }, resources: {}, logging: {} },
+    capabilities: { ...(events?{events:{}}:{}), tools: { listChanged: true }, resources: {}, logging: {} },
     instructions: "Bridge MCP portable profile. Operate only on the authorized local host and roots. Discover tools from the current catalog; use bridge_tool_schema before unfamiliar calls, and prefer the smallest specific tool. For substantial work resolve the project root and call project_context_load; respect AGENTS.md. For a new or uninitialized project, inspect project_context_load.onboarding for an AGENTS draft and explicit initialization arguments. Confirm scope, bootstrap before mutation, preserve existing instructions, and initialize only with authorization and cleanupLegacyArtifacts=false. Verify health and reload context afterward. Bundled MSSR supports structured intent, phase-specific skill_bootstrap, exact continuation pages, verification and outcome checkpoints. Read before writing, preserve unrelated changes, verify persisted output and use explicit Git destinations. Only explicitly configured optional providers are registered in addition to local tools; registration does not prove provider readiness. Inspect the live catalog and provider status before use; do not infer availability or bypass missing tools. Existing Godot scene/config write protection remains in force. Never claim success without observable results.",
   };
   return {
-    capabilities: { tools: { listChanged: true }, resources: {}, logging: {} },
+    capabilities: { ...(events?{events:{}}:{}), tools: { listChanged: true }, resources: {}, logging: {} },
     instructions: [
       "This server controls the authorized local host. When substantial work begins in a known repository, call project_context_load once with the project root and current task so project rules, context, state, and workflow guides become active.",
       "When a user describes a repeatable multi-step process, says it should happen every time or in future, asks for a skill/pipeline/template/hook, or an existing reusable workflow may apply, call workflow_guide_recommend. Uploaded audio/video requests to listen, transcribe, inspect, or understand also require workflow-guide discovery before any generic ASR fallback; when narrated-media-review matches, load it and use media_review_ingest rather than improvising Whisper while the canonical pipeline is healthy. Follow load_existing with workflow_guide_load, follow use_existing_skill with skill_load, and propose a new guide only when neither a guide nor an existing skill owns the procedure. Call workflow_guide_create only when the user asks or approves.",
@@ -1387,20 +1389,22 @@ function bridgeServerOptions() {
   };
 }
 
-export function createBridgeServer() {
+export function createBridgeServer(events?:EventHandler) {
   const server = new Server(
     { name: SERVER_NAME, version: SERVER_VERSION },
-    bridgeServerOptions(),
+    bridgeServerOptions(events),
   );
   configureBridgeServer(server as unknown as BridgeServerSurface, false);
+  if(events) registerEvents(server,server instanceof ModernServer,events);
   return server;
 }
 
-export function createModernBridgeServer() {
+export function createModernBridgeServer(events?:EventHandler) {
   const server = new ModernServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
-    bridgeServerOptions(),
+    bridgeServerOptions(events),
   );
   configureBridgeServer(server as unknown as BridgeServerSurface, true);
+  if(events) registerEvents(server,server instanceof ModernServer,events);
   return server;
 }

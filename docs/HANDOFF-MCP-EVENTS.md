@@ -57,3 +57,10 @@ Próxima puerta: implementación de cola persistente y reconciliación de recibo
 Next test isolated HTTP discovery before enabling delivery.
 
 Personal event host dispatch() scans up to 64 subscriptions and claims up to 16 events per call. It checks completion, grant and destination, signs a minimal event and retries with stable ID. Verified with injected transport only. No live HTTP worker. Regional intake through Italy North merged with Central US regression and Blender guide.
+
+## 0.6.219 HTTP
+Default off. With BRIDGE_MCP_EVENTS_ENABLED unset, .runtime/events-discovery.enabled under the runtime working directory allows catalog discovery only. Read /status limits.events to distinguish lists, subscription attempts and the untrusted origin observed after job proof. Never automatically approve that origin. Remove marker and restart HTTP to revert. No tunnel restart required.
+
+Full delivery requires BRIDGE_MCP_EVENTS_ENABLED=1, BRIDGE_MCP_EVENTS_KEY_FILE (absolute, private, backed up 32 random binary bytes outside the repository), BRIDGE_MCP_EVENTS_ORIGINS (comma-separated independently verified exact HTTPS origins) and a writable metrics directory. One writer. HTTP polls every five seconds. Keep the same key across restarts. Never commit credentials. A challenge must pass before subscription. Re-scan plugin, request a monitored work_begin with watchCompletion=true, check events/subscribe and actual post-turn response. Do not share the grant in chat.
+
+Run node scripts/test-bridge-http-isolated.mjs separately without flags, with --discovery and with --events. Last mode uses a test-only child preload for simulated DNS and HTTPS. The job, HTTP RPC, queue and polling are real. No external delivery proof.

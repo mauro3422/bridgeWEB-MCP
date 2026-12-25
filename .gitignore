@@ -67,3 +67,5 @@ __pycache__/
 /.runtime/contentnotes-stab02-candidate/
 /.runtime/contentnotes-stab02-scoped/
 /.runtime/contentnotes-v012a-provider-candidate/
+
+/.runtime/events-discovery.enabled
