@@ -54,4 +54,6 @@ Validaciones: `npm run build`; `npm run check`; `node scripts/test-work-follow-g
 Próxima puerta: implementación de cola persistente y reconciliación de recibos por suscripción, revalidar grants justo antes de enviar, reintentar con límite, recuperar cancelaciones y después integrar eventos/list/subscribe/unsubscribe en la negociación HTTP (apagado por defecto). No hay callback ChatGPT real ni reactivación de conversación todavía; no reiniciar el servicio actual.
 
 ## 0.6.218 candidate
-Queue storage only. Next connect verified completed receipts, recheck grants and origin under the subscription lock, sign the event, then test isolated HTTP discovery before enabling delivery.
+Next test isolated HTTP discovery before enabling delivery.
+
+Personal event host dispatch() scans up to 64 subscriptions and claims up to 16 events per call. It checks completion, grant and destination, signs a minimal event and retries with stable ID. Verified with injected transport only. No live HTTP worker. Regional intake through Italy North merged with Central US regression and Blender guide.

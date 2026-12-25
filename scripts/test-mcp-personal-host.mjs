@@ -18,6 +18,7 @@ const base={name:"bridge.job.completed",arguments:{job_id:id,follow_grant:proof.
   delivery:{mode:"webhook",url:"https://receiver.example.org/mcp-events"}};
 const params={...base,delivery:{...base.delivery,secret:"whsec_"+key.toString("base64")}};
 let verified=0;
+const deliveries=[];
 const master=randomBytes(32);
 const host=createPersonalEventHost({
   subscriptionDbPath:join(root,"subscriptions.sqlite"),storeKey:master,
@@ -27,6 +28,10 @@ const host=createPersonalEventHost({
     assert.equal(url,params.delivery.url);
     assert.equal(headers["webhook-signature"],"v1,"+createHmac("sha256",key)
       .update([headers["webhook-id"],headers["webhook-timestamp"],body].join(".")).digest("base64"));
+    if(!JSON.parse(body).challenge){
+      deliveries.push(JSON.parse(body));
+      return {status:deliveries.length===1?503:204};
+    }
     return {status:200,challenge:JSON.parse(body).challenge};
   }
 });
@@ -46,9 +51,23 @@ try {
   assert.equal(host.read(first.id),null);
   const again=await eventRequest(host,"x","events/subscribe",params);
   assert.equal(again.id,first.id);
+  assert.equal(await host.dispatch(),0);
+  const timestamp=new Date().toISOString();
+  await updateWorkReceipt({...receipt,state:"completed",pid:123,exitCode:7,completedAt:timestamp});
+  assert.equal(await host.dispatch(),0);
+  assert.equal(deliveries.length,1);
+  await new Promise(resolve=>setTimeout(resolve,1100));
+  assert.equal(await host.dispatch(),1);
+  assert.deepEqual(deliveries[0],deliveries[1]);
+  assert.deepEqual(deliveries[0],{eventId:deliveries[0].eventId,name:base.name,timestamp,data:{job_id:id,exit_code:7},cursor:null});
+  assert.equal(await host.dispatch(),0);
+  await eventRequest(host,"x","events/unsubscribe",base);
+  await eventRequest(host,"x","events/subscribe",params);
   assert.equal(await revokeWorkFollowGrant(id,proof.followGrant),true);
   await assert.rejects(eventRequest(host,"x","events/subscribe",params),/Follow capability denied/);
-  console.log("PASS personal event host, receipt proof as principal, signed challenge, encrypted persistence, revocation");
+  assert.equal(await host.dispatch(),0);
+  assert.equal(deliveries.length,2);
+  console.log("PASS signed retry,  personal event host, receipt proof as principal, signed challenge, encrypted persistence, revocation");
 } finally {
   host.close();
   rmSync(root,{recursive:true,force:true});

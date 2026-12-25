@@ -50,4 +50,6 @@ Actualización del 21 de diciembre de 2026. [Evidencia histórica](HANDOFF-MCP-E
 
 ## 0.6.218
 - [x] SQLite queue with leases, retry limits and unsubscribe cleanup.
-- [ ] Connect completion scanner, signed dispatch and isolated HTTP test. Verify actual post-turn delivery separately.
+- [ ] Connect isolated HTTP lifecycle and test discovery. Verify actual post-turn delivery separately.
+
+Personal event host dispatch() scans up to 64 subscriptions and claims up to 16 events per call. It checks completion, grant and destination, signs a minimal event and retries with stable ID. Verified with injected transport only. No live HTTP worker. Regional intake through Italy North merged with Central US regression and Blender guide.

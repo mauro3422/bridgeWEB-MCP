@@ -31,6 +31,10 @@ export function subscriptionStore(file:string,key:Buffer) {
   const remove = async(id:string)=>{ db.prepare("DELETE FROM subscriptions WHERE id=?").run(id); };
   return {
     remove,
+    scan(after:string) {
+      return db.prepare("SELECT id FROM subscriptions WHERE id>? ORDER BY id LIMIT 64")
+        .all(after).map(row=>String(row.id));
+    },
     // One completion per subscription. Retain settled rows until unsubscribe
     // so scanning the same receipt cannot generate a second notification.
     enqueue(id:string, now=Date.now()) {
@@ -57,6 +61,10 @@ export function subscriptionStore(file:string,key:Buffer) {
         return null;
       }
       return {id,eventId:String(row.event),attempt,
+        current(){
+          return db.prepare("SELECT 1 FROM delivery WHERE subscription=? AND lease=? AND due>?")
+            .all(id,lease,Date.now()).length===1;
+        },
         finish(status:number,at=Date.now()) {
           if (status>=200 && status<300) return settle("sent",null);
           const retry=status===0 || status===408 || status===429 || status>=500;

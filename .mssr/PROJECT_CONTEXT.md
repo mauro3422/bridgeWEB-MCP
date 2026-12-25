@@ -50,3 +50,5 @@ The personal-only EventHost derives its stored subscription principal from SHA-2
 
 ## Completion delivery
 The private subscription store owns the delivery queue. Use one stable event per subscription. Never enqueue a bearer token, output or command.
+
+Personal event host dispatch() scans up to 64 subscriptions and claims up to 16 events per call. It checks completion, grant and destination, signs a minimal event and retries with stable ID. Verified with injected transport only. No live HTTP worker. Regional intake through Italy North merged with Central US regression and Blender guide.

@@ -10,7 +10,7 @@ process.env.BRIDGE_MCP_TEST_ASSET_LOCALHOST="1";
 process.env.BRIDGE_MCP_ALLOWED_ROOTS=[sandbox,process.cwd()].join(path.delimiter);
 const testSource=process.env.BRIDGE_ASSET_TEST_SOURCE==="1";
 const {assetFileDownloadHosts}=await import(testSource?"../src/tools/asset-file-tools.ts":"../dist/tools/asset-file-tools.js");
-assert.deepEqual(assetFileDownloadHosts(""),["files.oaiusercontent.com","sdmntprbrazilsouth.oaiusercontent.com"]);
+assert.deepEqual(assetFileDownloadHosts(""),["files.oaiusercontent.com","sdmntprbrazilsouth.oaiusercontent.com","sdmntprcentralus.oaiusercontent.com","sdmntpreastus3.oaiusercontent.com","sdmntpritalynorth.oaiusercontent.com"]);
 assert.deepEqual(assetFileDownloadHosts(" files.oaiusercontent.com "),["files.oaiusercontent.com"]);
 const {createDefaultToolRegistry}=await import(testSource?"../src/tool-registry.ts":"../dist/tool-registry.js");
 const reg=createDefaultToolRegistry();

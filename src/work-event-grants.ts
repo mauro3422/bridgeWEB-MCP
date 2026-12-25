@@ -89,3 +89,17 @@ export async function revokeWorkFollowGrant(jobId:string,token:string):Promise<b
     return true;
   });
 }
+
+// Internal only. Owner is read from an authenticated encrypted subscription.
+// Never accept this digest as a proof in an RPC.
+export async function completionForSubscription(job:string,owner:string) {
+  if (!JOB.test(job)) return null;
+  const observed=await recoverWorkReceipt(job);
+  const receipt=observed?.receipt;
+  if (!receipt || receipt.state!=="completed" || !receipt.completedAt ||
+      !Number.isFinite(Date.parse(receipt.completedAt)) || !Number.isInteger(receipt.exitCode)) return null;
+  const row=withDb(db=>db.prepare("SELECT * FROM grants WHERE job_id=?").get(job));
+  if (!row || row.revoked!==0 || !(Number(row.expires_at)>Date.now()) ||
+      owner!=="follow-"+row.token_sha256 || !isBound(row,receipt)) return null;
+  return {timestamp:receipt.completedAt,data:{job_id:job,exit_code:receipt.exitCode}};
+}
